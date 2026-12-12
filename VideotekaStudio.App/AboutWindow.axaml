@@ -1,0 +1,53 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="VideotekaStudio.App.AboutWindow"
+        Title="About Videoteka Studio"
+        SizeToContent="WidthAndHeight"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="16" Spacing="10" Background="#101114">
+    <!-- The picture, or the third-party notices in its place. -->
+    <Grid Width="401" Height="500" ClipToBounds="True">
+      <Image x:Name="Picture" Source="avares://VideotekaStudio.App/Assets/about.png"
+             Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" />
+      <Grid x:Name="VersionOverlay" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,22">
+        <TextBlock x:Name="VersionShadow" Foreground="#AA000000" FontSize="16" FontWeight="Medium" Margin="2,2,0,0" />
+        <TextBlock x:Name="VersionText" Foreground="#E1E1E1" FontSize="16" FontWeight="Medium" />
+      </Grid>
+      <Border x:Name="NoticesPanel" IsVisible="False" Background="#1A1C21" CornerRadius="6" Padding="12">
+        <ScrollViewer>
+          <StackPanel x:Name="NoticesList" Spacing="2" Margin="0,0,14,0" />
+        </ScrollViewer>
+      </Border>
+    </Grid>
+
+    <Grid ColumnDefinitions="*,Auto">
+      <TextBlock Text="Created by: Siniša Došen  © 2026" VerticalAlignment="Center" />
+      <Button x:Name="NoticesLink" Grid.Column="1" Content="Credits and licenses" Background="Transparent"
+              BorderThickness="0" Padding="0" Foreground="#7FB2F0" FontSize="13" Cursor="Hand"
+              Click="NoticesLink_OnClick" />
+    </Grid>
+
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Height="32" Padding="10,3" Cursor="Hand" ToolTip.Tip="https://github.com/sdosenn/VideotekaStudio"
+                Click="RepositoryButton_OnClick">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="{}{ C# }" FontFamily="Consolas,DejaVu Sans Mono,monospace" FontSize="13"
+                       FontWeight="Bold" Foreground="#A978E8" VerticalAlignment="Center" />
+            <TextBlock Text="GitHub" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Height="32" Padding="10,3" Cursor="Hand" ToolTip.Tip="https://ko-fi.com/sinisinavideoteka"
+                Click="SupportButton_OnClick">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="☕" FontSize="16" VerticalAlignment="Center" />
+            <TextBlock Text="Ko-fi" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+      <Button Grid.Column="1" Content="Close" Width="80" Height="32" HorizontalContentAlignment="Center"
+              Click="CloseButton_OnClick" />
+    </Grid>
+  </StackPanel>
+</Window>

@@ -1,0 +1,172 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using VideotekaStudio.App.Models;
+
+namespace VideotekaStudio.App.Services;
+
+// UVR Denoise-Debleed (Mel-Band RoFormer by Gabox), installed by tools/install-uvr-denoise.py.
+// The model is far from real time on CPU, so each source file is cleaned once, whole, and cached;
+// preview and export then read the cleaned file with the same timing as the source.
+public static class UvrDenoiseService
+{
+    private const string Version = "uvr-denoisedebleed-v1";
+    private static readonly ConcurrentDictionary<string, Task<string>> Jobs = new();
+    private static readonly SemaphoreSlim OneAtATime = new(1);
+    private static readonly ConcurrentDictionary<Process, byte> Running = new();
+    // A worker that reports nothing for this long has hung (a GPU reset leaves it waiting forever).
+    private static readonly TimeSpan Stall = TimeSpan.FromMinutes(10);
+
+    static UvrDenoiseService()
+    {
+        // A cleaning job must not outlive the app.
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            foreach (var process in Running.Keys)
+                try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+        };
+    }
+
+    // Media path and fraction done (0–1) of a running job.
+    public static event Action<string, double>? ProgressChanged;
+
+    // "GPU" or "CPU" for a running job, once the model is loaded.
+    public static string? Device(string path) => Devices.TryGetValue(path, out var device) ? device : null;
+    private static readonly ConcurrentDictionary<string, string> Devices = new();
+
+    public static bool IsInstalled =>
+        File.Exists(Path.Combine(ExportToolPaths.UvrDenoise, "venv", "bin", "python")) &&
+        File.Exists(Path.Combine(ExportToolPaths.UvrDenoise, "denoisedebleed.ckpt")) &&
+        File.Exists(Path.Combine(ExportToolPaths.UvrDenoise, "model", "mel_band_roformer_patched.py")) &&
+        File.Exists(ExportToolPaths.UvrDenoiseScript);
+
+    public static string? CachedPath(string path)
+    {
+        var output = OutputPath(path);
+        return File.Exists(output) ? output : null;
+    }
+
+    public static bool IsRunning(string path) => Jobs.TryGetValue(OutputPath(path), out var job) && !job.IsCompleted;
+
+    // Starts (or joins) the job for this file. Cancelling the token stops only this caller's wait:
+    // the cleaned file is useful later, so the job itself keeps going.
+    public static Task<string> PrepareAsync(string path, double duration, CancellationToken token,
+        IProgress<ExportProgress>? progress = null)
+    {
+        var output = OutputPath(path);
+        if (File.Exists(output)) return Task.FromResult(output);
+        if (!IsInstalled) throw new InvalidOperationException("UVR Denoise-Debleed is not installed. Run: python3 tools/install-uvr-denoise.py");
+        var job = Jobs.GetOrAdd(output, key => Task.Run(async () =>
+        {
+            try { return await RunAsync(path, duration, output); }
+            finally { Jobs.TryRemove(key, out _); }
+        }));
+        if (progress is null) return job.WaitAsync(token);
+        var stage = new ExportProgressMonitor.Stage(duration, "AI audio denoise", progress, "s");
+        stage.Start("Cleaning audio with UVR Denoise-Debleed · stage ETA calculating…");
+        void Report(string media, double fraction) { if (media == path) stage.Update(fraction * duration); }
+        ProgressChanged += Report;
+        return job.WaitAsync(token).ContinueWith(task => { ProgressChanged -= Report; return task; },
+            CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default).Unwrap();
+    }
+
+    private static string OutputPath(string path)
+    {
+        var file = new FileInfo(path);
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            Version + "|" + file.FullName + "|" + (file.Exists ? file.Length : 0) + "|" + (file.Exists ? file.LastWriteTimeUtc.Ticks : 0))));
+        return Path.Combine(ExportToolPaths.AudioCache, "uvr", key + ".wav");
+    }
+
+    private static async Task<string> RunAsync(string path, double duration, string output)
+    {
+        await OneAtATime.WaitAsync();
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(output)!);
+            var temporary = output + ".tmp.wav";
+            var decoder = Start("ffmpeg", false, true, "-v", "error", "-nostdin", "-i", path, "-map", "0:a:0", "-vn",
+                "-ar", "44100", "-ac", "2", "-f", "f32le", "pipe:1");
+            var worker = Start(Path.Combine(ExportToolPaths.UvrDenoise, "venv", "bin", "python"), true, true,
+                ExportToolPaths.UvrDenoiseScript, "--root", ExportToolPaths.UvrDenoise);
+            // 44.1 kHz model output back to the 48 kHz the rest of the audio pipeline uses.
+            var encoder = Start("ffmpeg", true, false, "-v", "error", "-y", "-f", "f32le", "-ar", "44100", "-ac", "2", "-i", "pipe:0",
+                "-af", "aresample=48000:resampler=soxr", "-c:a", "pcm_f32le", "-rf64", "auto", temporary);
+            try
+            {
+                var errors = new StringBuilder();
+                var lastReport = Stopwatch.StartNew();
+                var stalled = false;
+                var decoderErrors = decoder.StandardError.ReadToEndAsync();
+                var encoderErrors = encoder.StandardError.ReadToEndAsync();
+                var workerErrors = Task.Run(async () =>
+                {
+                    while (await worker.StandardError.ReadLineAsync() is { } line)
+                    {
+                        lastReport.Restart();
+                        if (line.StartsWith("progress ") && double.TryParse(line[9..], CultureInfo.InvariantCulture, out var seconds))
+                            ProgressChanged?.Invoke(path, duration > 0 ? Math.Clamp(seconds / duration, 0, 1) : 0);
+                        else if (line.StartsWith("device ")) Devices[path] = line[7..].Trim() == "cpu" ? "CPU" : "GPU";
+                        else errors.AppendLine(line);
+                    }
+                });
+                var feed = Task.Run(async () =>
+                {
+                    try { await decoder.StandardOutput.BaseStream.CopyToAsync(worker.StandardInput.BaseStream); }
+                    finally { worker.StandardInput.Close(); }
+                });
+                var drain = Task.Run(async () =>
+                {
+                    try { await worker.StandardOutput.BaseStream.CopyToAsync(encoder.StandardInput.BaseStream); }
+                    finally { encoder.StandardInput.Close(); }
+                });
+                var done = Task.WhenAll(feed, drain, workerErrors, decoder.WaitForExitAsync(), worker.WaitForExitAsync(), encoder.WaitForExitAsync());
+                while (await Task.WhenAny(done, Task.Delay(TimeSpan.FromSeconds(30))) != done)
+                {
+                    if (lastReport.Elapsed < Stall) continue;
+                    stalled = true;
+                    try { worker.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+                    break;
+                }
+                try { await done; } catch (IOException) when (stalled) { }
+                if (stalled)
+                    throw new InvalidOperationException($"UVR Denoise-Debleed stopped responding for {Stall.TotalMinutes:0} minutes and was stopped.");
+                if (decoder.ExitCode != 0 || worker.ExitCode != 0 || encoder.ExitCode != 0)
+                    throw new InvalidOperationException("UVR Denoise-Debleed failed:\n" + await decoderErrors + errors + await encoderErrors);
+                File.Move(temporary, output, overwrite: true);
+                ProgressChanged?.Invoke(path, 1);
+                return output;
+            }
+            finally
+            {
+                foreach (var process in new[] { decoder, worker, encoder })
+                {
+                    try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+                    Running.TryRemove(process, out _);
+                    process.Dispose();
+                }
+                if (File.Exists(temporary)) File.Delete(temporary);
+            }
+        }
+        finally { OneAtATime.Release(); }
+    }
+
+    private static Process Start(string executable, bool input, bool output, params string[] arguments)
+    {
+        var info = new ProcessStartInfo(executable)
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true,
+            RedirectStandardInput = input, RedirectStandardOutput = output
+        };
+        foreach (var argument in arguments) info.ArgumentList.Add(argument);
+        // The installer puts a private Level Zero loader here when the system has none; PyTorch XPU needs it.
+        var levelZero = Path.Combine(ExportToolPaths.UvrDenoise, "lib");
+        if (executable != "ffmpeg" && Directory.Exists(levelZero))
+            info.Environment["LD_LIBRARY_PATH"] = levelZero + (Environment.GetEnvironmentVariable("LD_LIBRARY_PATH") is { Length: > 0 } existing ? ":" + existing : "");
+        var process = Process.Start(info) ?? throw new InvalidOperationException($"Could not start {Path.GetFileName(executable)}.");
+        Running[process] = 0;
+        return process;
+    }
+}

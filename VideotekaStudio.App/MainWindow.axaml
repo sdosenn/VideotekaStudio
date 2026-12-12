@@ -1,0 +1,642 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:VideotekaStudio.App.Controls"
+        xmlns:models="clr-namespace:VideotekaStudio.App.Models"
+        x:Class="VideotekaStudio.App.MainWindow"
+        Title="Videoteka Studio"
+        Width="1440" Height="900"
+        MinWidth="1100" MinHeight="760">
+  <Window.Styles>
+    <Style Selector="Grid.recent-project-card Button.remove-recent">
+      <Setter Property="Opacity" Value="0" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+    <Style Selector="Grid.recent-project-card:pointerover Button.remove-recent">
+      <Setter Property="Opacity" Value="1" />
+      <Setter Property="IsHitTestVisible" Value="True" />
+    </Style>
+    <Style Selector="Grid.recent-project-card:focus-within Button.remove-recent">
+      <Setter Property="Opacity" Value="1" />
+      <Setter Property="IsHitTestVisible" Value="True" />
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="48,*,332" ColumnDefinitions="230,*,350">
+    <Border Grid.Row="0" Grid.ColumnSpan="3" Background="#181A1F" BorderBrush="#2B2E34" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,*,Auto" Margin="16,0">
+        <Menu VerticalAlignment="Center">
+          <MenuItem Header="_File">
+            <MenuItem Header="New Project" InputGesture="Ctrl+N" Click="NewProjectButton_OnClick" />
+            <MenuItem Header="Open Project…" InputGesture="Ctrl+O" Click="OpenProjectButton_OnClick" />
+            <MenuItem x:Name="RecentProjectsMenu" Header="Recent Projects" IsEnabled="False" />
+            <MenuItem Header="Close Project" InputGesture="Ctrl+W" Click="CloseProjectMenuItem_OnClick" />
+            <Separator />
+            <MenuItem Header="Save Project" InputGesture="Ctrl+S" Click="SaveProjectButton_OnClick" />
+            <MenuItem Header="Save Project As…" InputGesture="Ctrl+Shift+S" Click="SaveProjectAsButton_OnClick" />
+            <Separator />
+            <MenuItem Header="Import Clips…" Click="ImportClipsMenuItem_OnClick" />
+            <MenuItem Header="Live Capture…" Click="LiveCaptureMenuItem_OnClick" />
+            <MenuItem Header="Export Video…" Click="ExportVideoMenuItem_OnClick" />
+            <Separator />
+            <MenuItem Header="Exit" InputGesture="Ctrl+Q" Click="ExitMenuItem_OnClick" />
+          </MenuItem>
+          <MenuItem Header="_Edit">
+            <MenuItem x:Name="UndoMenuItem" Header="_Undo" InputGesture="Ctrl+Z" Click="UndoMenuItem_OnClick" IsEnabled="False" />
+            <MenuItem x:Name="RedoMenuItem" Header="_Redo" InputGesture="Ctrl+Shift+Z" Click="RedoMenuItem_OnClick" IsEnabled="False" />
+          </MenuItem>
+          <MenuItem Header="_View">
+            <MenuItem Header="Fullscreen Preview" InputGesture="P" Click="FullscreenPreviewButton_OnClick" />
+          </MenuItem>
+          <MenuItem Header="_Help">
+            <MenuItem Header="About" Click="AboutMenuItem_OnClick" />
+          </MenuItem>
+        </Menu>
+        <TextBlock x:Name="ProjectTitle" Grid.Column="1" Text="Untitled project" Foreground="#979CA7" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+          <Button x:Name="OpenButton" Content="＋ Import clips" Click="OpenButton_OnClick" />
+          <Button x:Name="LiveCaptureButton" Click="LiveCaptureButton_OnClick">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Image Width="18" Height="18" Source="avares://VideotekaStudio.App/Assets/Transport/record.png" />
+              <TextBlock Text="Live Capture" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="ExportButton" Classes="accent" Content="Export" IsEnabled="False" Click="ExportButton_OnClick" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="1" Grid.Column="0" Classes="panel" BorderThickness="0,0,1,0" DragDrop.AllowDrop="True" DragDrop.DragOver="MediaPool_OnDragOver" DragDrop.Drop="MediaPool_OnDrop">
+      <Grid RowDefinitions="42,*,34,220">
+        <Border BorderBrush="#292C32" BorderThickness="0,0,0,1" Padding="14,0">
+          <TextBlock Text="MEDIA POOL" Classes="section" VerticalAlignment="Center" />
+        </Border>
+        <Border x:Name="EmptyMediaHint" Grid.Row="1" Margin="12" Padding="12" CornerRadius="5" Background="#1F2228" VerticalAlignment="Top">
+          <StackPanel Spacing="5">
+            <TextBlock Text="No media" FontWeight="SemiBold" />
+            <TextBlock Text="Import or drop MOV, MKV, or MP4 files." Foreground="#7F8590" FontSize="12" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+        <ListBox x:Name="MediaList" Grid.Row="1" Margin="8" IsVisible="False" SelectionChanged="MediaList_OnSelectionChanged" DoubleTapped="MediaList_OnDoubleTapped">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="models:ProjectClip">
+              <Border Margin="0,2" Padding="6" CornerRadius="4" Background="#25282E">
+                <Grid ColumnDefinitions="72,*" ColumnSpacing="8">
+                  <Border Width="72" Height="44" Background="#111318" CornerRadius="3" ClipToBounds="True">
+                    <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                  </Border>
+                  <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Media.Width, StringFormat={}{0}px}" Foreground="#858B96" FontSize="10" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <Border Grid.Row="2" BorderBrush="#292C32" BorderThickness="0,1,0,1" Padding="14,0">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="SCREENSHOTS" Classes="section" VerticalAlignment="Center" />
+            <TextBlock x:Name="ScreenshotCountText" Grid.Column="1" Text="0 / 3" Foreground="#747A85" FontSize="10" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+        <Grid Grid.Row="3" RowDefinitions="*,Auto" Margin="8">
+          <Border x:Name="EmptyScreenshotHint" Padding="10" CornerRadius="5" Background="#1F2228" VerticalAlignment="Top">
+            <TextBlock Text="Capture up to three playhead frames." Foreground="#7F8590" FontSize="11" TextWrapping="Wrap" />
+          </Border>
+          <ListBox x:Name="ScreenshotList" IsVisible="False" SelectionChanged="ScreenshotList_OnSelectionChanged">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="models:ProjectScreenshot">
+                <Border Margin="0,1" Padding="4" CornerRadius="4" Background="#25282E">
+                  <Grid ColumnDefinitions="72,*" ColumnSpacing="7">
+                    <Border Width="72" Height="40" Background="Black" CornerRadius="3" ClipToBounds="True">
+                      <Grid>
+                        <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                        <Border Background="#CC15171B" Padding="3,0" HorizontalAlignment="Left" VerticalAlignment="Top">
+                          <TextBlock Text="{Binding SlotNumber}" Foreground="#F3C85B" FontSize="10" FontWeight="Bold" />
+                        </Border>
+                      </Grid>
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding DisplayName}" FontSize="10" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding PositionLabel}" Foreground="#F3C85B" FontSize="10" FontFamily="monospace" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
+            <Button x:Name="CaptureScreenshotButton" Width="38" Height="36" Padding="0"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    ToolTip.Tip="Capture frame at playhead" Click="CaptureScreenshotButton_OnClick">
+              <PathIcon Width="20" Height="20" Data="M9 4L7.17 6H4C2.9 6 2 6.9 2 8V19C2 20.1 2.9 21 4 21H20C21.1 21 22 20.1 22 19V8C22 6.9 21.1 6 20 6H16.83L15 4H9ZM12 10C14.21 10 16 11.79 16 14S14.21 18 12 18 8 16.21 8 14 9.79 10 12 10ZM12 12C10.9 12 10 12.9 10 14S10.9 16 12 16 14 15.1 14 14 13.1 12 12 12Z" />
+            </Button>
+            <Button x:Name="DeleteScreenshotButton" Width="38" Height="36" Padding="0" IsEnabled="False"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    ToolTip.Tip="Delete selected screenshot" Click="DeleteScreenshotButton_OnClick">
+              <PathIcon Width="20" Height="20" Data="M16 9V19H8V9H16ZM14.5 3H9.5L8.5 4H5V6H19V4H15.5L14.5 3ZM18 7H6V19C6 20.1 6.9 21 8 21H16C17.1 21 18 20.1 18 19V7Z" />
+            </Button>
+            <Button x:Name="ExportScreenshotsButton" Classes="accent" Width="38" Height="36" Padding="0" IsEnabled="False"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    ToolTip.Tip="Compose and export 16:9 thumbnail" Click="ExportScreenshotsButton_OnClick">
+              <PathIcon Width="20" Height="20" Data="M5 18H19V20H5V18ZM11 3H13V12.17L16.59 8.59L18 10L12 16L6 10L7.41 8.59L11 12.17V3Z" />
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="1" Grid.Column="1" Background="#0A0B0D">
+      <Grid RowDefinitions="32,*,68">
+        <Grid Background="#14161A" ColumnDefinitions="*,Auto,Auto">
+          <TextBlock Text="SOURCE VIEWER" Classes="section" Margin="12,0" VerticalAlignment="Center" />
+          <TextBlock x:Name="ViewerFormat" Grid.Column="1" Margin="12,0" Text="ORIGINAL · INTERLACED" Foreground="#686E78" FontSize="10" VerticalAlignment="Center" />
+          <Button Grid.Column="2" Margin="0,2,5,2" Padding="8,0" Content="⛶"
+                  ToolTip.Tip="Fullscreen preview (P / Ctrl+F / F11)" Click="FullscreenPreviewButton_OnClick" />
+        </Grid>
+        <Border Grid.Row="1" Margin="18" Background="Black" BorderBrush="#22252A" BorderThickness="1">
+          <Grid ClipToBounds="True">
+            <Viewbox x:Name="PreviewHost" Stretch="Uniform">
+              <Grid x:Name="ProjectCanvas" Width="1440" Height="1080" ClipToBounds="True">
+                <Image x:Name="PreviewImage" Stretch="Uniform" />
+                <controls:IntroOverlay x:Name="IntroOverlay" IsHitTestVisible="False" />
+                <controls:WatermarkOverlay x:Name="WatermarkOverlay" IsVisible="False" IsHitTestVisible="False" />
+                <controls:FrameOverlay x:Name="FrameOverlay" IsVisible="False" />
+                <controls:CensorOverlay x:Name="CensorOverlay" IsVisible="False" />
+              </Grid>
+            </Viewbox>
+            <StackPanel x:Name="PreviewPlaceholder" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+              <TextBlock Text="▣" FontSize="42" Foreground="#373B43" HorizontalAlignment="Center" />
+              <TextBlock Text="Import a clip to preview it" Foreground="#626873" />
+            </StackPanel>
+          </Grid>
+        </Border>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,*" Background="#121418">
+          <TextBlock x:Name="CurrentTimeText" Text="00:00:00.000" FontFamily="monospace" Margin="16,0" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button Classes="transport" ToolTip.Tip="Go to In point" Click="JumpInButton_OnClick">
+              <Image Width="22" Height="22" Source="avares://VideotekaStudio.App/Assets/Transport/jump-in.png" />
+            </Button>
+            <Button x:Name="PlayButton" Classes="transport" ToolTip.Tip="Play/Pause" IsEnabled="False" Click="PlayButton_OnClick">
+              <Grid Width="22" Height="22">
+                <Image x:Name="PlayIcon" Source="avares://VideotekaStudio.App/Assets/Transport/play.png" />
+                <Image x:Name="PauseIcon" Source="avares://VideotekaStudio.App/Assets/Transport/pause.png" IsVisible="False" />
+              </Grid>
+            </Button>
+            <Button Classes="transport" ToolTip.Tip="Stop and return to timeline start" Click="StopButton_OnClick">
+              <Image Width="22" Height="22" Source="avares://VideotekaStudio.App/Assets/Transport/stop.png" />
+            </Button>
+            <Button Classes="transport" ToolTip.Tip="Go to Out point" Click="JumpOutButton_OnClick">
+              <Image Width="22" Height="22" Source="avares://VideotekaStudio.App/Assets/Transport/jump-out.png" />
+            </Button>
+          </StackPanel>
+          <TextBlock x:Name="DurationText" Grid.Column="2" Text="00:00:00.000" FontFamily="monospace" Margin="16,0" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="#888E98" />
+        </Grid>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="1" Grid.Column="2" Classes="panel" BorderThickness="1,0,0,0">
+      <Grid RowDefinitions="42,*,Auto">
+        <Border BorderBrush="#292C32" BorderThickness="0,0,0,1" Padding="14,0">
+          <TextBlock Text="EXPORT INSPECTOR" Classes="section" VerticalAlignment="Center" />
+        </Border>
+        <ScrollViewer Grid.Row="1">
+          <StackPanel Margin="14" Spacing="14">
+            <StackPanel x:Name="VideoColorPanel" Spacing="8" IsEnabled="False">
+              <TextBlock Text="CLIP · COLOR" Classes="section" />
+              <TextBlock x:Name="SelectedVideoColorText" Text="Select a V1 clip" Foreground="#79C9DD"
+                         FontSize="11" TextTrimming="CharacterEllipsis" />
+              <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Brightness" /><TextBlock x:Name="BrightnessText" Grid.Column="1" Text="0%" /></Grid>
+              <Slider x:Name="BrightnessSlider" Minimum="-100" Maximum="100" Value="0" TickFrequency="1"
+                      ValueChanged="VideoColorSlider_OnValueChanged" />
+              <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Contrast" /><TextBlock x:Name="ContrastText" Grid.Column="1" Text="100%" /></Grid>
+              <Slider x:Name="ContrastSlider" Minimum="0" Maximum="200" Value="100" TickFrequency="1"
+                      ValueChanged="VideoColorSlider_OnValueChanged" />
+              <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Saturation" /><TextBlock x:Name="SaturationText" Grid.Column="1" Text="100%" /></Grid>
+              <Slider x:Name="SaturationSlider" Minimum="0" Maximum="200" Value="100" TickFrequency="1"
+                      ValueChanged="VideoColorSlider_OnValueChanged" />
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                <Button Content="Reset Color" Click="ResetVideoColor_OnClick" HorizontalAlignment="Stretch" />
+                <Button Grid.Column="1" Content="Apply to all clips" Click="ApplyVideoColorToAll_OnClick" HorizontalAlignment="Stretch"
+                        ToolTip.Tip="Copies brightness, contrast and saturation of this clip to every V1 clip." />
+              </Grid>
+              <Border Height="1" Background="#2A2D33" />
+              <TextBlock Text="CLIP · INTRO" Classes="section" />
+              <ComboBox x:Name="IntroEffectCombo" SelectedIndex="0" HorizontalAlignment="Stretch"
+                        SelectionChanged="IntroEffectCombo_OnSelectionChanged">
+                <ComboBoxItem Content="Off" /><ComboBoxItem Content="Fade in from black" />
+                <ComboBoxItem Content="CRT TV turn-on" />
+              </ComboBox>
+              <StackPanel x:Name="IntroDurationPanel" Spacing="4" IsEnabled="False">
+                <Grid ColumnDefinitions="*,110">
+                  <TextBlock Text="Duration (seconds)" VerticalAlignment="Center" />
+                  <NumericUpDown x:Name="IntroDurationInput" Grid.Column="1" Minimum="0.2" Maximum="5" Increment="0.1" Value="1"
+                                 FormatString="0.0" ValueChanged="IntroDurationInput_OnValueChanged" />
+                </Grid>
+                <Slider x:Name="IntroDurationSlider" Minimum="0.2" Maximum="5" Value="1" TickFrequency="0.1" IsSnapToTickEnabled="True"
+                        ValueChanged="IntroDurationSlider_OnValueChanged" />
+              </StackPanel>
+              <TextBlock Text="Plays at the start of this clip in preview and export. CRT: dark tube, then the picture snaps open vertically from the center and widens slowly."
+                         TextWrapping="Wrap" Foreground="#858B96" FontSize="11" />
+              <Border Height="1" Background="#2A2D33" />
+              <TextBlock Text="CLIP · CENSOR" Classes="section" />
+              <ListBox x:Name="CensorList" MaxHeight="120" SelectionChanged="CensorList_OnSelectionChanged" />
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                <Button Content="Add box" Click="AddCensor_OnClick" HorizontalAlignment="Stretch"
+                        ToolTip.Tip="Adds a box from the playhead for 5 seconds. Then drag on the preview to draw it." />
+                <Button x:Name="RemoveCensorButton" Grid.Column="1" Content="Remove" Click="RemoveCensor_OnClick"
+                        HorizontalAlignment="Stretch" IsEnabled="False" />
+              </Grid>
+              <StackPanel x:Name="CensorEditor" Spacing="6" IsEnabled="False">
+                <ComboBox x:Name="CensorStyleCombo" SelectedIndex="0" HorizontalAlignment="Stretch"
+                          SelectionChanged="CensorStyleCombo_OnSelectionChanged">
+                  <ComboBoxItem Content="Pixelate" /><ComboBoxItem Content="Blur" /><ComboBoxItem Content="Black box" />
+                </ComboBox>
+                <CheckBox x:Name="CensorTextCheck" Content="CENSORED text" IsChecked="True"
+                          IsCheckedChanged="CensorTextCheck_OnChanged" />
+                <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="6" RowDefinitions="Auto,Auto" RowSpacing="6">
+                  <TextBlock Text="From" VerticalAlignment="Center" />
+                  <NumericUpDown x:Name="CensorStartInput" Grid.Column="1" Minimum="0" Increment="0.04" FormatString="0.00"
+                                 ValueChanged="CensorTimeInput_OnValueChanged" />
+                  <Button Grid.Column="2" Content="Playhead" Click="CensorStartFromPlayhead_OnClick"
+                          ToolTip.Tip="The box starts at the frame under the playhead." />
+                  <TextBlock Grid.Row="1" Text="To" VerticalAlignment="Center" />
+                  <NumericUpDown x:Name="CensorEndInput" Grid.Row="1" Grid.Column="1" Minimum="0" Increment="0.04" FormatString="0.00"
+                                 ValueChanged="CensorTimeInput_OnValueChanged" />
+                  <Button Grid.Row="1" Grid.Column="2" Content="Playhead" Click="CensorEndFromPlayhead_OnClick"
+                          ToolTip.Tip="The box ends at the frame under the playhead (that frame is no longer hidden)." />
+                </Grid>
+                <Button Content="Done drawing" Click="CensorDone_OnClick" HorizontalAlignment="Stretch" />
+              </StackPanel>
+              <TextBlock Text="Seconds from the clip start. With a box selected, drag on the preview to draw it; drag inside to move, edges to resize. Preview, export and screenshots."
+                         TextWrapping="Wrap" Foreground="#858B96" FontSize="11" />
+              <Border Height="1" Background="#2A2D33" />
+              <TextBlock Text="VIDEO DENOISE" Classes="section" />
+              <ComboBox x:Name="DenoiseCombo" SelectedIndex="0" HorizontalAlignment="Stretch"
+                        SelectionChanged="DenoiseCombo_OnSelectionChanged">
+                <ComboBoxItem Content="Off" /><ComboBoxItem Content="HQDN3D · Light" />
+                <ComboBoxItem Content="HQDN3D · Medium" /><ComboBoxItem Content="HQDN3D · Strong" />
+                <ComboBoxItem Content="SMDegrain · Light" /><ComboBoxItem Content="SMDegrain · Medium" />
+                <ComboBoxItem Content="SMDegrain · Strong" />
+                <ComboBoxItem Content="RF · Strong (motion + spectral)" />
+                <ComboBoxItem Content="Noise profile (measured, built-in)" />
+              </ComboBox>
+              <StackPanel x:Name="NoiseProfileControls" Spacing="6" IsVisible="False">
+                <Button x:Name="NoiseProfileButton" Content="Measure noise here" HorizontalAlignment="Stretch"
+                        Click="NoiseProfileButton_OnClick"
+                        ToolTip.Tip="Measures the tape noise on the flattest areas of the frames around the playhead. Best on a frame with walls, sky or other plain surfaces." />
+                <TextBlock x:Name="NoiseProfileStatusText" TextWrapping="Wrap" Foreground="#858B96" FontSize="11" />
+              </StackPanel>
+              <Button Content="Apply to all clips" Click="ApplyVideoDenoiseToAll_OnClick"
+                      ToolTip.Tip="Copies this clip's denoise preset to every V1 clip." />
+              <TextBlock Text="Preview + export · stronger settings can soften detail."
+                         TextWrapping="Wrap" Foreground="#858B96" FontSize="11" />
+              <TextBlock Text="Export prepares a temporary lossless video before QTGMC."
+                         TextWrapping="Wrap" Foreground="#858B96" FontSize="11" />
+              <TextBlock Text="SMDegrain: motion-compensated denoise. Full quality when paused and on export; playback / scrubbing uses an HQDN3D proxy. Start with Medium."
+                         TextWrapping="Wrap" Foreground="#858B96" FontSize="11" />
+              <TextBlock Text="RF Strong adds DFTTest spatial filtering for residual grain. More smoothing; inspect faces and fine text."
+                         TextWrapping="Wrap" Foreground="#858B96" FontSize="11" />
+            </StackPanel>
+            <Border Height="1" Background="#2A2D33" />
+            <TextBlock Text="DEINTERLACE" Classes="section" />
+            <ToggleSwitch x:Name="DeinterlaceToggle" Content="Enable QTGMC deinterlace" IsChecked="False"
+                          IsCheckedChanged="OutputProcessingToggle_OnChanged" />
+            <TextBlock Text="Off: keep source frame rate. Enable for interlaced video." TextWrapping="Wrap" Foreground="#858B96" FontSize="11" />
+            <Grid ColumnDefinitions="*,120" RowDefinitions="Auto,Auto,Auto" RowSpacing="8"
+                  IsEnabled="{Binding IsChecked, ElementName=DeinterlaceToggle}">
+              <TextBlock Text="QTGMC preset" VerticalAlignment="Center" />
+              <ComboBox x:Name="PresetCombo" Grid.Column="1" SelectedIndex="1">
+                <ComboBoxItem Content="Slow" /><ComboBoxItem Content="Medium" /><ComboBoxItem Content="Fast" />
+              </ComboBox>
+              <TextBlock Grid.Row="1" Text="SourceMatch" VerticalAlignment="Center" />
+              <NumericUpDown x:Name="SourceMatchInput" Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="3" Value="2" />
+              <TextBlock Grid.Row="2" Text="Sharpness" VerticalAlignment="Center" />
+              <NumericUpDown x:Name="QtgmcSharpnessInput" Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="1" Increment="0.05" Value="0.15" FormatString="0.00" />
+            </Grid>
+            <Border Height="1" Background="#2A2D33" />
+
+            <CheckBox x:Name="QtgmcGpuToggle" Content="GPU interpolation (Vulkan)"
+                      IsEnabled="{Binding IsChecked, ElementName=DeinterlaceToggle}" />
+            <NumericUpDown x:Name="QtgmcGpuDeviceInput" Minimum="0" Maximum="15" Value="0"
+                           PlaceholderText="Vulkan GPU index" IsEnabled="{Binding IsChecked, ElementName=QtgmcGpuToggle}" />
+            <TextBlock Text="Moves NNEDI3 interpolation to the GPU; motion analysis stays on CPU."
+                       Foreground="#858B96" FontSize="11" TextWrapping="Wrap" />
+            <TextBlock Text="UPSCALE" Classes="section" />
+            <Grid ColumnDefinitions="*,10,*" RowDefinitions="Auto" RowSpacing="8">
+              <StackPanel><TextBlock Text="Width" Foreground="#858B96" FontSize="11" /><NumericUpDown x:Name="WidthInput" Minimum="16" Maximum="7680" Value="1440" ValueChanged="OutputSizeInput_OnValueChanged" /></StackPanel>
+              <StackPanel Grid.Column="2"><TextBlock Text="Height" Foreground="#858B96" FontSize="11" /><NumericUpDown x:Name="HeightInput" Minimum="16" Maximum="4320" Value="1080" ValueChanged="OutputSizeInput_OnValueChanged" /></StackPanel>
+            </Grid>
+            <Border Height="1" Background="#2A2D33" />
+
+            <TextBlock Text="AI UPSCALE" Classes="section" />
+            <ComboBox x:Name="AiUpscaleModelCombo" SelectedIndex="0" HorizontalAlignment="Stretch"
+                      SelectionChanged="AiUpscaleModel_OnChanged">
+              <ComboBoxItem Content="Off · Spline36" />
+              <ComboBoxItem Content="Real-ESRGAN · General" />
+            </ComboBox>
+            <StackPanel x:Name="AiUpscaleOptions" Spacing="7" IsEnabled="False">
+              <ComboBox x:Name="AiUpscaleBackendCombo" SelectedIndex="0" HorizontalAlignment="Stretch"
+                        SelectionChanged="AiUpscaleBackend_OnChanged">
+                <ComboBoxItem Content="Auto · Intel OpenVINO / Vulkan" />
+                <ComboBoxItem Content="Intel GPU · OpenVINO" />
+                <ComboBoxItem Content="Vulkan · NCNN compatibility" />
+              </ComboBox>
+              <TextBlock x:Name="AiUpscaleRuntimeText" Foreground="#858B96" FontSize="11" TextWrapping="Wrap" />
+              <Grid ColumnDefinitions="*,Auto"><TextBlock Text="AI strength" /><TextBlock x:Name="AiUpscaleStrengthText" Grid.Column="1" Text="50%" /></Grid>
+              <Slider x:Name="AiUpscaleStrengthSlider" Minimum="0" Maximum="100" Value="50" TickFrequency="1"
+                      ValueChanged="AiUpscaleStrength_OnChanged" />
+              <Grid ColumnDefinitions="*,100">
+                <TextBlock Text="GPU index" VerticalAlignment="Center" />
+                <NumericUpDown x:Name="AiUpscaleGpuInput" Grid.Column="1" Minimum="0" Maximum="15" Value="0" Increment="1"
+                               ValueChanged="AiUpscaleGpu_OnChanged" />
+              </Grid>
+              <TextBlock Text="Auto uses OpenVINO on Intel GPUs. Strength blends the result; lowering it does not reduce AI processing. Export + thumbnails; playback uses the standard preview."
+                         Foreground="#858B96" FontSize="11" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button x:Name="ExportAiTestButton" Content="Export 10s test from playhead" HorizontalAlignment="Stretch"
+                    Click="ExportAiTest_OnClick" />
+            <TextBlock Text="Per-frame AI: check moving faces and text for flicker in the test clip."
+                       Foreground="#858B96" FontSize="11" TextWrapping="Wrap" />
+            <Border Height="1" Background="#2A2D33" />
+
+            <TextBlock Text="SHARPEN" Classes="section" />
+            <ToggleSwitch x:Name="FineSharpToggle" IsChecked="True" Content="FineSharp" />
+            <CheckBox x:Name="FineSharpBeforeUpscaleToggle" Content="Sharpen before upscale (faster)" />
+            <TextBlock Text="Changes sharpening scale. AI upscale always follows sharpening and color corrections."
+                       Foreground="#858B96" FontSize="11" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,120" RowDefinitions="Auto,Auto" RowSpacing="8">
+              <TextBlock Text="Strength" VerticalAlignment="Center" />
+              <NumericUpDown x:Name="FineSharpInput" Grid.Column="1" Minimum="0" Maximum="10" Increment="0.1" Value="2.5" FormatString="0.0" />
+              <TextBlock Grid.Row="1" Text="Equalization" VerticalAlignment="Center" />
+              <NumericUpDown x:Name="FineSharpCstrInput" Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="2" Increment="0.1" Value="1" FormatString="0.0" />
+            </Grid>
+            <Border Height="1" Background="#2A2D33" />
+
+            <ToggleSwitch x:Name="ExportWatermarkToggle" Content="Watermark on output" IsChecked="True"
+                          IsCheckedChanged="OutputProcessingToggle_OnChanged" />
+            <Border x:Name="WatermarkInspectorPanel" IsVisible="False">
+              <StackPanel Spacing="10">
+                <TextBlock Text="WATERMARK" Classes="section" />
+                <TextBlock x:Name="WatermarkFileText" Text="No image selected" Foreground="#F3C85B" FontSize="11" TextTrimming="CharacterEllipsis" />
+                <Button Content="Choose Image" HorizontalAlignment="Stretch" Click="AddWatermarkButton_OnClick" />
+                <Grid ColumnDefinitions="*,120" RowDefinitions="Auto,Auto" RowSpacing="8">
+                  <TextBlock Text="Rotation" VerticalAlignment="Center" />
+                  <NumericUpDown x:Name="WatermarkRotationInput" Grid.Column="1" Minimum="-360" Maximum="360" Increment="1" Value="0" FormatString="0.0°" ValueChanged="WatermarkRotationInput_OnValueChanged" />
+                  <TextBlock Grid.Row="1" Text="Size" VerticalAlignment="Center" />
+                  <NumericUpDown x:Name="WatermarkSizeInput" Grid.Row="1" Grid.Column="1" Minimum="2" Maximum="200" Increment="1" Value="30" FormatString="0'%'" ValueChanged="WatermarkSizeInput_OnValueChanged" />
+                </Grid>
+                <TextBlock Text="Drag the image to move it. Drag a corner to resize it proportionally." Foreground="#747A85" FontSize="10" TextWrapping="Wrap" />
+                <Border Height="1" Background="#2A2D33" />
+              </StackPanel>
+            </Border>
+
+            <TextBlock Text="AUDIO SYNC &amp; LEVEL" Classes="section" />
+            <TextBlock x:Name="SelectedAudioTrackText" Text="A1 · select a clip" Foreground="#79C995" FontSize="11" TextTrimming="CharacterEllipsis" />
+            <Grid ColumnDefinitions="*,120" RowDefinitions="Auto,Auto" RowSpacing="9">
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Audio shift" />
+                <TextBlock Text="+ delays audio" Foreground="#747A85" FontSize="10" />
+              </StackPanel>
+              <NumericUpDown x:Name="AudioShiftInput" Grid.Column="1" Minimum="-5000" Maximum="5000" Increment="10" Value="0" FormatString="0 'ms'" ValueChanged="AudioShiftInput_OnValueChanged" />
+              <StackPanel Grid.Row="1" VerticalAlignment="Center">
+                <TextBlock Text="Gain" />
+                <TextBlock x:Name="AudioGainText" Text="0.0 dB" Foreground="#79C995" FontSize="11" />
+              </StackPanel>
+            </Grid>
+            <Slider x:Name="AudioGainSlider" Minimum="-24" Maximum="24" Value="0" TickFrequency="1"
+                    HorizontalAlignment="Stretch" ValueChanged="AudioGainSlider_OnValueChanged" />
+            <StackPanel x:Name="AudioDenoisePanel" Spacing="7" IsEnabled="False">
+              <TextBlock Text="AUDIO NOISE REDUCTION" Classes="section" />
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                <TextBlock Text="Method" VerticalAlignment="Center" />
+                <ComboBox x:Name="AudioDenoiseMethodCombo" Grid.Column="1" HorizontalAlignment="Stretch" SelectedIndex="0"
+                          SelectionChanged="AudioDenoiseMethodCombo_OnSelectionChanged">
+                  <ComboBoxItem Content="Noise profile (spectral)" />
+                  <ComboBoxItem Content="AI · UVR Denoise-Debleed" />
+                </ComboBox>
+              </Grid>
+              <StackPanel x:Name="UvrDenoiseControls" Spacing="7" IsVisible="False">
+                <TextBlock Text="Mel-Band RoFormer by Gabox. Runs on the GPU during export; each source file is cleaned once and cached, and preview uses it afterwards."
+                           Foreground="#858B96" FontSize="11" TextWrapping="Wrap" />
+                <TextBlock x:Name="UvrDenoiseStatusText" Foreground="#79C995" FontSize="11" TextWrapping="Wrap" />
+              </StackPanel>
+              <StackPanel x:Name="SpectralDenoiseControls" Spacing="7">
+              <TextBlock Text="Choose a source region with only hiss / hum, without speech or music."
+                         Foreground="#858B96" FontSize="11" TextWrapping="Wrap" />
+              <Grid ColumnDefinitions="*,100" RowDefinitions="Auto,Auto" RowSpacing="6">
+                <TextBlock Text="Noise start (source seconds)" VerticalAlignment="Center" />
+                <NumericUpDown x:Name="AudioNoiseStartInput" Grid.Column="1" Minimum="0" Maximum="1000000" Increment="0.1" Value="0" FormatString="0.000" />
+                <TextBlock Grid.Row="1" Text="Sample duration (seconds)" VerticalAlignment="Center" />
+                <NumericUpDown x:Name="AudioNoiseDurationInput" Grid.Row="1" Grid.Column="1" Minimum="0.25" Maximum="10" Increment="0.25" Value="1" FormatString="0.00" />
+              </Grid>
+              <Button Content="Set noise start at playhead" Click="AudioNoiseAtPlayhead_OnClick" />
+              <Button x:Name="LearnAudioNoiseButton" Content="Learn noise profile" Click="LearnAudioNoise_OnClick" />
+              <TextBlock x:Name="AudioNoiseProfileText" Text="No noise profile" Foreground="#79C995" FontSize="11" TextWrapping="Wrap" />
+              </StackPanel>
+              <CheckBox x:Name="AudioDenoiseEnabled" Content="Enable audio noise reduction" IsChecked="False"
+                        IsCheckedChanged="AudioDenoiseEnabled_OnChanged" IsEnabled="False" />
+              <Grid x:Name="SpectralDenoiseSettings" ColumnDefinitions="*,100" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+                <TextBlock Text="Reduction (dB)" VerticalAlignment="Center" />
+                <NumericUpDown x:Name="AudioNoiseReductionInput" Grid.Column="1" Minimum="0" Maximum="48" Increment="1" Value="12"
+                               ValueChanged="AudioDenoiseSetting_OnChanged" />
+                <TextBlock Grid.Row="1" Text="Sensitivity" VerticalAlignment="Center" />
+                <NumericUpDown x:Name="AudioNoiseSensitivityInput" Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="24" Increment="0.5" Value="6"
+                               ValueChanged="AudioDenoiseSetting_OnChanged" />
+                <TextBlock Grid.Row="2" Text="Frequency smoothing (bins)" VerticalAlignment="Center" />
+                <NumericUpDown x:Name="AudioNoiseSmoothingInput" Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="12" Increment="1" Value="3"
+                               ValueChanged="AudioDenoiseSetting_OnChanged" />
+              </Grid>
+              <Button x:Name="ApplyAudioDenoiseToAllButton" Content="Apply to all clips" IsEnabled="False"
+                      Click="ApplyAudioDenoiseToAll_OnClick"
+                      ToolTip.Tip="Copies the noise reduction method, learned noise profile, on/off state and settings of this clip to every clip with audio." />
+              <TextBlock x:Name="SpectralDenoiseHint" Text="Profiled audio denoise · preview streams immediately. Export processes only the used audio range. Toggle off for A/B comparison."
+                         Foreground="#858B96" FontSize="11" TextWrapping="Wrap" />
+            </StackPanel>
+            <Grid ColumnDefinitions="18,*,34" RowDefinitions="Auto,Auto" RowSpacing="4"
+                  ToolTip.Tip="Source peaks + clip gain (dBFS). Amber: −6 dBFS. Red: 0 dBFS / clipping. Waveform normalization does not affect these meters.">
+              <TextBlock Text="L" Foreground="#747A85" FontSize="10" VerticalAlignment="Center" />
+              <ProgressBar x:Name="VuLeft" Grid.Column="1" Minimum="0" Maximum="1" Height="7" Foreground="#65C984" Background="#24282D" />
+              <TextBlock x:Name="VuLeftText" Grid.Column="2" Text="−∞" Foreground="#747A85" FontSize="9" HorizontalAlignment="Right" />
+              <TextBlock Grid.Row="1" Text="R" Foreground="#747A85" FontSize="10" VerticalAlignment="Center" />
+              <ProgressBar x:Name="VuRight" Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="1" Height="7" Foreground="#65C984" Background="#24282D" />
+              <TextBlock x:Name="VuRightText" Grid.Row="1" Grid.Column="2" Text="−∞" Foreground="#747A85" FontSize="9" HorizontalAlignment="Right" />
+            </Grid>
+            <Border Height="1" Background="#2A2D33" />
+
+            <TextBlock Text="INTEL QSV · 8-BIT 4:2:0" Classes="section" />
+            <Grid ColumnDefinitions="*,120">
+              <TextBlock Text="Video codec" VerticalAlignment="Center" />
+              <ComboBox x:Name="VideoCodecCombo" Grid.Column="1" SelectedIndex="0"
+                        SelectionChanged="VideoCodecCombo_OnSelectionChanged">
+                <ComboBoxItem Content="HEVC / H.265" />
+                <ComboBoxItem Content="AV1" />
+              </ComboBox>
+            </Grid>
+            <Grid ColumnDefinitions="*,120">
+              <TextBlock Text="Quality (CQP)" VerticalAlignment="Center" />
+              <NumericUpDown x:Name="CqpQualityInput" Grid.Column="1" Minimum="0" Maximum="51" Value="23" />
+            </Grid>
+            <TextBlock x:Name="CodecQpHint" Text="Lower QP means higher quality and a larger file." Foreground="#747A85" FontSize="11" TextWrapping="Wrap" />
+            <Button Content="Copy export settings" HorizontalAlignment="Stretch"
+                    ToolTip.Tip="Copy the selected video and audio settings for a YouTube description"
+                    Click="CopyExportSettingsButton_OnClick" />
+            <Expander Header="Tool paths">
+              <StackPanel Spacing="7" Margin="0,8,0,0">
+                <TextBlock Text="vspipe" FontSize="11" Foreground="#858B96" />
+                <TextBox x:Name="VspipePathInput" Text="/usr/bin/vspipe" />
+                <TextBlock Text="QSVEncC" FontSize="11" Foreground="#858B96" />
+                <TextBox x:Name="QsvPathInput" />
+                <TextBlock Text="VapourSynth extra plugins" FontSize="11" Foreground="#858B96" />
+                <TextBox x:Name="PluginPathInput" />
+              </StackPanel>
+            </Expander>
+          </StackPanel>
+        </ScrollViewer>
+        <Border Grid.Row="2" Padding="14" BorderBrush="#292C32" BorderThickness="0,1,0,0">
+          <StackPanel Spacing="8">
+            <ProgressBar x:Name="ExportProgressBar" Minimum="0" Maximum="100" Value="0" Height="5" />
+            <TextBlock x:Name="ExportElapsedText" Text="" TextWrapping="Wrap" Foreground="#9CA2AD" FontSize="11" />
+            <Grid ColumnDefinitions="*,Auto">
+              <ScrollViewer MaxHeight="180" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <SelectableTextBlock x:Name="ExportStatusText" Text="Ready to export" TextWrapping="Wrap"
+                                     Foreground="#9CA2AD" FontSize="11" VerticalAlignment="Center" />
+              </ScrollViewer>
+              <Button x:Name="CancelExportButton" Grid.Column="1" Content="Cancel" IsVisible="False" Click="CancelExportButton_OnClick" />
+            </Grid>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="2" Grid.ColumnSpan="3" Background="#15171B" BorderBrush="#2B2E34" BorderThickness="0,1,0,0">
+      <Grid RowDefinitions="38,*,44">
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" Margin="16,0">
+          <TextBlock Text="TIMELINE 1" Classes="section" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="14,0" Spacing="5" VerticalAlignment="Center">
+            <ToggleButton x:Name="SelectToolButton" IsChecked="True" Content="↖ Select [A]" Padding="9,4" Click="SelectToolButton_OnClick" />
+            <ToggleButton x:Name="BladeToolButton" Content="✂ Blade [B]" Padding="9,4" Click="BladeToolButton_OnClick" />
+            <ToggleButton x:Name="SnappingButton" IsChecked="True" Content="🧲 Magnet [N]" Padding="9,4"
+                          ToolTip.Tip="Snap the playhead to clip edges, and clip edges to the playhead (N)" Click="SnappingButton_OnClick" />
+            <Button Content="＋ Watermark" Padding="9,4" Click="AddWatermarkButton_OnClick" />
+            <Button Content="Delete [Del]" Padding="9,4" Click="DeleteClipButton_OnClick" />
+          </StackPanel>
+          <TextBlock x:Name="SelectionDurationText" Grid.Column="2" Text="Selection: 00:00:00.000" Foreground="#8D939E" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          <TextBlock x:Name="ZoomText" Grid.Column="3" Margin="0,0,12,0" Text="Alt + wheel: zoom · 1.0×" Foreground="#676D77" FontSize="11" VerticalAlignment="Center" />
+          <ToggleButton x:Name="AudioLinkButton" Grid.Column="4" IsChecked="True" Content="🔗 A1 linked" Padding="9,4" Click="AudioLinkButton_OnChanged" />
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="46,*" Margin="12,0">
+          <Grid RowDefinitions="31,40,11,40,11,40,11,40,*">
+            <Border Grid.Row="1" Background="#27221B" CornerRadius="3,0,0,3">
+              <TextBlock Text="W1" Foreground="#F3C85B" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <Border Grid.Row="3" Background="#202328" CornerRadius="3,0,0,3">
+              <TextBlock Text="V1" Foreground="#67C9E7" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <Border Grid.Row="5" Background="#1D2420" CornerRadius="3,0,0,3">
+              <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="1">
+                <TextBlock Text="A1" Foreground="#76CD93" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" />
+                <ToggleButton x:Name="MuteA1Button" Content="M" FontSize="9" FontWeight="Bold" Padding="5,0" MinHeight="0" Height="16"
+                              HorizontalAlignment="Center" ToolTip.Tip="Mute A1 in preview and export" Click="MuteAudioTrackButton_OnClick" />
+              </StackPanel>
+            </Border>
+            <Border Grid.Row="7" Background="#1D2420" CornerRadius="3,0,0,3">
+              <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="1">
+                <TextBlock Text="A2" Foreground="#76CD93" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" />
+                <ToggleButton x:Name="MuteA2Button" Content="M" FontSize="9" FontWeight="Bold" Padding="5,0" MinHeight="0" Height="16"
+                              HorizontalAlignment="Center" ToolTip.Tip="Mute A2 in preview and export" Click="MuteAudioTrackButton_OnClick" />
+              </StackPanel>
+            </Border>
+          </Grid>
+          <Grid Grid.Column="1" RowDefinitions="*,18">
+            <controls:TrimTimeline x:Name="Timeline" DragDrop.AllowDrop="True" DragDrop.DragOver="Timeline_OnDragOver" DragDrop.Drop="Timeline_OnDrop" />
+            <TextBlock x:Name="TimelineEmptyHint" Text="Drag a clip from the Media Pool or drop a video or audio file here" Foreground="#666D76" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+            <ScrollBar x:Name="TimelineScrollBar" Grid.Row="1" Orientation="Horizontal"
+                       Minimum="0" SmallChange="1" LargeChange="10" ValueChanged="TimelineScrollBar_OnValueChanged" />
+          </Grid>
+        </Grid>
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,*,Auto,Auto" Margin="16,0">
+          <Button Content="Mark In  [I]" Click="MarkInButton_OnClick" />
+          <Button Grid.Column="1" Margin="8,0,0,0" Content="Mark Out  [O]" Click="MarkOutButton_OnClick" />
+          <TextBlock x:Name="InOutText" Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="monospace" Foreground="#B7BBC3" Text="IN 00:00:00.000     OUT 00:00:00.000" />
+          <Button Grid.Column="3" Content="Clear In" Click="ClearInButton_OnClick" />
+          <Button Grid.Column="4" Margin="8,0,0,0" Content="Clear Out" Click="ClearOutButton_OnClick" />
+        </Grid>
+      </Grid>
+    </Border>
+
+    <Border x:Name="StartupOverlay" Grid.Row="1" Grid.RowSpan="2" Grid.ColumnSpan="3" Background="#E6101114" ZIndex="100">
+      <Border Width="760" MaxHeight="690" Padding="28" Background="#1A1D22" BorderBrush="#343840" BorderThickness="1" CornerRadius="8"
+              HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Spacing="18">
+          <StackPanel Spacing="5">
+            <TextBlock Text="VIDEOTEKA STUDIO" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" LetterSpacing="1.5" />
+            <TextBlock Text="PROJECT MANAGER" Classes="section" HorizontalAlignment="Center" />
+          </StackPanel>
+          <TextBlock Text="Create a new editing project or open an existing project file (.vtsp, or legacy .srop)."
+                     Foreground="#969CA7" TextAlignment="Center" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12">
+            <Button Content="New Project" Width="180" Height="46" Padding="0"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    Click="StartNewProjectButton_OnClick" />
+            <Button Classes="accent" Content="Open Project" Width="180" Height="46" Padding="0"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    Click="StartOpenProjectButton_OnClick" />
+          </StackPanel>
+          <TextBlock Text="RECENT PROJECTS" Classes="section" Margin="6,8,0,0" />
+          <TextBlock x:Name="EmptyRecentProjectsText" Text="Projects appear here after you open or save them."
+                     Foreground="#858B96" Margin="6,0" />
+          <ScrollViewer MaxHeight="330" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <ItemsControl x:Name="StartupRecentProjects">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="models:RecentProjectCard">
+                  <Grid Classes="recent-project-card" Width="212" Margin="6">
+                    <Button Padding="0" Tag="{Binding Path}" IsEnabled="{Binding IsAvailable}" HorizontalAlignment="Stretch"
+                            ToolTip.Tip="{Binding Path}" HorizontalContentAlignment="Stretch" Click="RecentProject_OnClick">
+                      <StackPanel>
+                        <Border Height="116" Background="#111318" ClipToBounds="True">
+                          <Grid>
+                            <Image Source="{Binding Preview}" Stretch="UniformToFill" />
+                            <TextBlock Text="▣" IsVisible="{Binding HasNoPreview}" FontSize="32" Foreground="#4B5360"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                          </Grid>
+                        </Border>
+                        <TextBlock Text="{Binding Name}" Margin="10,9,10,9" FontSize="12" FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="File missing" IsVisible="{Binding IsMissing}" Margin="10,0,10,8"
+                                   Foreground="#BD8A74" FontSize="10" />
+                      </StackPanel>
+                    </Button>
+                    <Button Classes="remove-recent" Tag="{Binding Path}" Width="32" Height="32" Padding="6" Margin="6"
+                            HorizontalAlignment="Right" VerticalAlignment="Top" Background="#EC24272E" BorderBrush="#5C4146"
+                            ToolTip.Tip="Remove from recent projects (keeps the project file)"
+                            AutomationProperties.Name="Remove from recent projects"
+                            Click="RemoveRecentProject_OnClick">
+                      <Image Width="18" Height="18" Source="avares://VideotekaStudio.App/Assets/Transport/trash.png" />
+                    </Button>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <TextBlock x:Name="StartupRecentStatusText" Foreground="#D9A46B" FontSize="11" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </Border>
+    <Border x:Name="FullscreenPreviewOverlay" Grid.RowSpan="3" Grid.ColumnSpan="3"
+            Background="Black" ZIndex="200" IsVisible="False">
+      <Grid>
+        <Viewbox x:Name="FullscreenPreviewHost" Stretch="Uniform" />
+        <Button x:Name="FullscreenExitButton" Content="Exit fullscreen · Esc" HorizontalAlignment="Right"
+                VerticalAlignment="Top" Margin="16" Padding="12,7" Opacity="0.8"
+                Click="ExitFullscreenPreviewButton_OnClick" />
+        <TextBlock Text="Space · Play/Pause     P · Fullscreen     Esc · Exit" Foreground="#9CA2AC"
+                   Background="#B0121418" Padding="10,6" Margin="16"
+                   HorizontalAlignment="Left" VerticalAlignment="Bottom" IsHitTestVisible="False" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

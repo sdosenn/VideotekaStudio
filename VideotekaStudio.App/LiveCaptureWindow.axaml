@@ -1,0 +1,101 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="VideotekaStudio.App.LiveCaptureWindow"
+        Title="Live Capture"
+        Width="1080" Height="690" MinWidth="800" MinHeight="580"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="62,*,84" Background="#111318">
+    <Grid ColumnDefinitions="*,Auto" Margin="20,0">
+      <StackPanel VerticalAlignment="Center" Spacing="3">
+        <TextBlock Text="LIVE CAPTURE" FontSize="17" FontWeight="Bold" />
+        <TextBlock Text="V4L2 video · PipeWire/PulseAudio sound" Foreground="#858B96" FontSize="11" />
+      </StackPanel>
+      <TextBlock x:Name="RecordingTimeText" Grid.Column="1" Text="00:00:00"
+                 FontFamily="monospace" FontSize="19" Foreground="#E36A62" VerticalAlignment="Center" />
+    </Grid>
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,300" ColumnSpacing="16" Margin="20,0">
+      <Border Background="Black" BorderBrush="#30343C" BorderThickness="1" CornerRadius="4">
+        <Grid ClipToBounds="True">
+          <Image x:Name="CapturePreviewImage" Stretch="Uniform" />
+          <TextBlock x:Name="PreviewHintText" Text="Select a V4L2 video input"
+                     Foreground="#858B96" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10" Padding="7,3"
+                  Background="#AA111318" CornerRadius="3">
+            <TextBlock x:Name="PreviewRateText" Text="Preview: — fps" Foreground="#B8D9BA"
+                       FontFamily="monospace" FontSize="11" />
+          </Border>
+        </Grid>
+      </Border>
+      <Border Grid.Column="1" Background="#1A1D22" BorderBrush="#30343C" BorderThickness="1"
+              CornerRadius="4" Padding="16">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="12" Margin="0,0,18,0">
+          <TextBlock Text="INPUTS" Classes="section" />
+          <TextBlock Text="Video input" Foreground="#AEB3BD" FontSize="11" />
+          <ComboBox x:Name="VideoInputCombo" SelectionChanged="VideoInputCombo_OnSelectionChanged" />
+          <TextBlock Text="Format · resolution · frame rate" Foreground="#AEB3BD" FontSize="11" />
+          <ComboBox x:Name="VideoModeCombo" SelectionChanged="VideoModeCombo_OnSelectionChanged" />
+          <TextBlock x:Name="VideoModeText" Text="No video mode" Foreground="#858B96"
+                     FontSize="11" TextWrapping="Wrap" />
+          <TextBlock Text="Audio input" Foreground="#AEB3BD" FontSize="11" Margin="0,8,0,0" />
+          <ComboBox x:Name="AudioInputCombo" SelectionChanged="AudioInputCombo_OnSelectionChanged" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,6,0,0">
+            <TextBlock Text="Input gain" Foreground="#AEB3BD" FontSize="11" />
+            <TextBlock x:Name="InputGainValueText" Grid.Column="1" Text="−12 dB"
+                       Foreground="#D5D9E0" FontSize="11" FontFamily="monospace" />
+          </Grid>
+          <Slider x:Name="InputGainSlider" Minimum="-36" Maximum="20" Value="-12" Margin="2,0,4,0"
+                  TickFrequency="0.5" IsSnapToTickEnabled="True" ValueChanged="InputGainSlider_OnValueChanged" />
+          <Grid ColumnDefinitions="14,*,46" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="4"
+                ToolTip.Tip="Input peaks after gain (dBFS). Amber: −6 dBFS. Red: 0 dBFS / clipping. Aim for peaks around −12 to −6 dBFS.">
+            <TextBlock Text="L" Foreground="#858B96" FontSize="10" VerticalAlignment="Center" />
+            <ProgressBar x:Name="InputVuLeft" Grid.Column="1" Minimum="0" Maximum="1" Height="9" Foreground="#65C984" Background="#24282D" />
+            <TextBlock x:Name="InputVuLeftText" Grid.Column="2" Text="−∞" Foreground="#AEB3BD" FontSize="10" FontFamily="monospace" HorizontalAlignment="Right" />
+            <TextBlock Grid.Row="1" Text="R" Foreground="#858B96" FontSize="10" VerticalAlignment="Center" />
+            <ProgressBar x:Name="InputVuRight" Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="1" Height="9" Foreground="#65C984" Background="#24282D" />
+            <TextBlock x:Name="InputVuRightText" Grid.Row="1" Grid.Column="2" Text="−∞" Foreground="#AEB3BD" FontSize="10" FontFamily="monospace" HorizontalAlignment="Right" />
+          </Grid>
+          <TextBlock x:Name="InputClipText" Text="CLIPPING · lower the input gain" Foreground="#E45B55" FontSize="11" FontWeight="Bold" IsVisible="False" />
+          <TextBlock Text="Applies to the recording and audio monitoring. Gain is fixed while recording; the meter keeps running."
+                     Foreground="#777D87" FontSize="11" TextWrapping="Wrap" />
+          <CheckBox x:Name="MonitorAudioCheck" Content="Listen to selected audio"
+                    IsCheckedChanged="MonitorAudioCheck_OnChanged" />
+          <TextBlock Text="Turn monitoring off if your speakers feed back into the microphone."
+                     Foreground="#777D87" FontSize="11" TextWrapping="Wrap" />
+          <Button x:Name="RefreshInputsButton" Content="Refresh Inputs" HorizontalAlignment="Left"
+                  Click="RefreshInputsButton_OnClick" />
+          <Border Height="1" Background="#30343C" Margin="0,8" />
+          <TextBlock Text="RECORDING" Classes="section" />
+          <TextBlock Text="Capture is recorded to a temporary MKV. After Stop, choose where to save it."
+                     Foreground="#9298A3" FontSize="11" TextWrapping="Wrap" />
+          <TextBlock x:Name="TemporaryPathText" Foreground="#777D87" FontSize="10"
+                     TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8" Margin="20,12">
+      <TextBlock x:Name="CaptureStatusText" Text="Finding inputs…" Foreground="#AEB3BD"
+                 FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" />
+      <Button x:Name="StartRecordingButton" Grid.Column="1" Background="#952B32" BorderBrush="#B64249"
+              IsEnabled="False" Click="StartRecordingButton_OnClick">
+        <StackPanel Orientation="Horizontal" Spacing="7">
+          <Image Width="18" Height="18" Source="avares://VideotekaStudio.App/Assets/Transport/record.png" />
+          <TextBlock Text="Record" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <Button x:Name="StopRecordingButton" Grid.Column="2" IsEnabled="False"
+              Click="StopRecordingButton_OnClick">
+        <StackPanel Orientation="Horizontal" Spacing="7">
+          <Image Width="18" Height="18" Source="avares://VideotekaStudio.App/Assets/Transport/stop.png" />
+          <TextBlock Text="Stop" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <Button x:Name="SaveRecordingButton" Grid.Column="3" Content="Save Recording" IsVisible="False"
+              Click="SaveRecordingButton_OnClick" />
+      <Button x:Name="CloseCaptureButton" Grid.Column="4" Content="Close" Click="CloseButton_OnClick" />
+    </Grid>
+  </Grid>
+</Window>

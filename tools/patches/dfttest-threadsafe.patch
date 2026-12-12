@@ -1,0 +1,59 @@
+diff --git a/DFTTest/DFTTest.cpp b/DFTTest/DFTTest.cpp
+index bbca98a..8e2816a 100644
+--- a/DFTTest/DFTTest.cpp
++++ b/DFTTest/DFTTest.cpp
+@@ -372,7 +372,13 @@ static const VSFrame * VS_CC dfttestGetFrame(int n, int activationReason, void *
+         try {
+             auto threadId = std::this_thread::get_id();
+ 
+-            if (!d->ebuff.count(threadId)) {
++            bool needsBuffers;
++            {
++                std::shared_lock<std::shared_mutex> lookupLock(d->bufferMutex);
++                needsBuffers = !d->ebuff.count(threadId);
++            }
++            if (needsBuffers) {
++                std::unique_lock<std::shared_mutex> allocationLock(d->bufferMutex);
+                 d->ebuff.emplace(threadId,
+                                  unique_VSFrame{ vsapi->newVideoFrame(&d->ebuffFormat, d->padWidth[0], d->padHeight[0], nullptr, core),
+                                                  vsapi->freeFrame });
+@@ -397,6 +403,9 @@ static const VSFrame * VS_CC dfttestGetFrame(int n, int activationReason, void *
+             return nullptr;
+         }
+ 
++        // SIMD/scalar kernels read the maps too. Hold a shared lock while processing:
++        // many workers may execute, but no map can rehash until they finish.
++        std::shared_lock<std::shared_mutex> processingLock(d->bufferMutex);
+         const VSFrame * src0 = vsapi->getFrameFilter(n, d->node, frameCtx);
+         const VSFrame * fr[] = { d->process[0] ? nullptr : src0, d->process[1] ? nullptr : src0, d->process[2] ? nullptr : src0 };
+         const int pl[] = { 0, 1, 2 };
+@@ -1188,7 +1197,7 @@ static void VS_CC dfttestCreate(const VSMap * in, VSMap * out, void * userData,
+ // Init
+ 
+ VS_EXTERNAL_API(void) VapourSynthPluginInit2(VSPlugin * plugin, const VSPLUGINAPI * vspapi) {
+-    vspapi->configPlugin("com.holywu.dfttest", "dfttest", "2D/3D frequency domain denoiser", VS_MAKE_VERSION(1, 8), VAPOURSYNTH_API_VERSION, 0, plugin);
++    vspapi->configPlugin("com.staxripoff.dfttest.threadsafe", "stax_dfttest", "DFTTest with synchronized worker buffers", VS_MAKE_VERSION(1, 8), VAPOURSYNTH_API_VERSION, 0, plugin);
+     vspapi->registerFunction("DFTTest",
+                              "clip:vnode;"
+                              "ftype:int:opt;"
+diff --git a/DFTTest/DFTTest.h b/DFTTest/DFTTest.h
+index cd45677..0bc4b4b 100644
+--- a/DFTTest/DFTTest.h
++++ b/DFTTest/DFTTest.h
+@@ -1,6 +1,8 @@
+ #pragma once
+ 
+ #include <memory>
++#include <mutex>
++#include <shared_mutex>
+ #include <thread>
+ #include <type_traits>
+ #include <unordered_map>
+@@ -29,6 +31,7 @@ struct DFTTestData final {
+     unique_float hw{ nullptr, nullptr }, sigmas{ nullptr, nullptr }, sigmas2{ nullptr, nullptr }, pmins{ nullptr, nullptr }, pmaxs{ nullptr, nullptr };
+     unique_fftwf_complex dftgc{ nullptr, nullptr };
+     std::unique_ptr<fftwf_plan_s, decltype(&fftwf_destroy_plan)> ft{ nullptr, nullptr }, fti{ nullptr, nullptr };
++    mutable std::shared_mutex bufferMutex;
+     std::unordered_map<std::thread::id, unique_VSFrame> ebuff;
+     std::unordered_map<std::thread::id, unique_float> dftr;
+     std::unordered_map<std::thread::id, unique_fftwf_complex> dftc, dftc2;

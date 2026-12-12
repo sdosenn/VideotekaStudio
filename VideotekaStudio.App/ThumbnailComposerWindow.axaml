@@ -1,0 +1,106 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:VideotekaStudio.App.Controls"
+        x:Class="VideotekaStudio.App.ThumbnailComposerWindow"
+        Title="YouTube Thumbnail Composer"
+        Width="1120" Height="760" MinWidth="900" MinHeight="650"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="58,*,222" Background="#111318">
+    <Grid ColumnDefinitions="*,Auto" Margin="18,0">
+      <StackPanel VerticalAlignment="Center" Spacing="3">
+        <TextBlock Text="YOUTUBE THUMBNAIL · 1920×1080" FontWeight="Bold" />
+        <TextBlock Text="Select an image, drag to reposition, and use the wheel or Zoom slider (10–300%)."
+                   Foreground="#858B96" FontSize="11" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <TextBlock x:Name="SelectedImageText" Text="IMAGE 1" Foreground="#F3C85B"
+                   FontSize="11" VerticalAlignment="Center" />
+        <Button x:Name="MoveImageLeftButton" Content="← Move Left" Click="MoveImageLeftButton_OnClick" />
+        <Button x:Name="MoveImageRightButton" Content="Move Right →" Click="MoveImageRightButton_OnClick" />
+      </StackPanel>
+    </Grid>
+
+    <Border Grid.Row="1" Margin="18,0" Background="Black" BorderBrush="#30343C" BorderThickness="1">
+      <controls:ThumbnailComposerControl x:Name="Composer" />
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,*,170,Auto,Auto" RowDefinitions="34,34,34,34,34"
+          Margin="18,10" ColumnSpacing="8" RowSpacing="5">
+      <Button Content="Choose Divider Image" Click="ChooseDividerButton_OnClick" />
+      <Button Grid.Column="1" Content="Clear Divider" Click="ClearDividerButton_OnClick" />
+      <TextBlock x:Name="DividerFileText" Grid.Column="2" Text="No divider image" Foreground="#858B96"
+                 TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+        <TextBlock Text="Length" Foreground="#858B96" FontSize="11" VerticalAlignment="Center" />
+        <Slider x:Name="DividerSizeSlider" Width="105" Minimum="0.5" Maximum="1.5" Value="1"
+                ValueChanged="DividerSizeSlider_OnValueChanged" />
+      </StackPanel>
+      <Button x:Name="ExportPngButton" Grid.Column="4" Grid.ColumnSpan="2" Classes="accent"
+              Content="Export PNG" Click="ExportPngButton_OnClick" />
+
+      <CheckBox x:Name="ThumbnailWatermarkEnabled" Grid.Row="1" Content="Watermark" IsChecked="True"
+                IsCheckedChanged="ThumbnailWatermarkEnabled_OnChanged" />
+      <TextBlock x:Name="WatermarkFileText" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2"
+                 Text="No video watermark loaded" Foreground="#9CA2AD" FontSize="11"
+                 TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+      <StackPanel Grid.Row="1" Grid.Column="3" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+        <TextBlock Text="Height" Foreground="#858B96" FontSize="11" VerticalAlignment="Center" />
+        <Slider x:Name="WatermarkHeightSlider" Width="105" Minimum="0.5" Maximum="1.5" Value="1"
+                ValueChanged="WatermarkHeightSlider_OnValueChanged" />
+      </StackPanel>
+
+      <StackPanel Grid.Row="1" Grid.Column="4" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="6"
+                  VerticalAlignment="Center">
+        <TextBlock Text="Zoom" FontSize="11" VerticalAlignment="Center" />
+        <Slider x:Name="ImageZoomSlider" Width="90" Minimum="0.1" Maximum="3" Value="1"
+                TickFrequency="0.05" ValueChanged="ImageZoomSlider_OnValueChanged" />
+        <TextBlock x:Name="ImageZoomText" Text="100%" Width="42" FontSize="11" VerticalAlignment="Center" />
+      </StackPanel>
+
+      <StackPanel Grid.Row="2" Grid.ColumnSpan="6" Orientation="Horizontal" Spacing="14"
+                  VerticalAlignment="Center">
+        <TextBlock Text="Crop watermark" Foreground="#858B96" FontSize="11" VerticalAlignment="Center" />
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <TextBlock x:Name="WatermarkCropLeftText" Text="Left 0%" Width="58" FontSize="11"
+                     VerticalAlignment="Center" />
+          <Slider x:Name="WatermarkCropLeftSlider" Width="100" Minimum="0" Maximum="0.45"
+                  ValueChanged="WatermarkLayoutSlider_OnValueChanged" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <TextBlock x:Name="WatermarkCropRightText" Text="Right 0%" Width="62" FontSize="11"
+                     VerticalAlignment="Center" />
+          <Slider x:Name="WatermarkCropRightSlider" Width="100" Minimum="0" Maximum="0.45"
+                  ValueChanged="WatermarkLayoutSlider_OnValueChanged" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <TextBlock x:Name="WatermarkCropTopText" Text="Top 0%" Width="54" FontSize="11"
+                     VerticalAlignment="Center" />
+          <Slider x:Name="WatermarkCropTopSlider" Width="100" Minimum="0" Maximum="0.45"
+                  ValueChanged="WatermarkLayoutSlider_OnValueChanged" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <TextBlock x:Name="WatermarkCropBottomText" Text="Bottom 0%" Width="72" FontSize="11"
+                     VerticalAlignment="Center" />
+          <Slider x:Name="WatermarkCropBottomSlider" Width="100" Minimum="0" Maximum="0.45"
+                  ValueChanged="WatermarkLayoutSlider_OnValueChanged" />
+        </StackPanel>
+      </StackPanel>
+
+      <StackPanel Grid.Row="3" Grid.ColumnSpan="5" Orientation="Horizontal" Spacing="9"
+                  VerticalAlignment="Center">
+        <TextBlock x:Name="WatermarkPositionText" Text="Position 0%" Width="90" FontSize="11"
+                   VerticalAlignment="Center" />
+        <Slider x:Name="WatermarkPositionSlider" Width="260" Minimum="-0.5" Maximum="0.5"
+                ValueChanged="WatermarkLayoutSlider_OnValueChanged" />
+        <TextBlock Text="Down ← · → Up" Foreground="#858B96" FontSize="11" VerticalAlignment="Center" />
+        <Button x:Name="ResetWatermarkButton" Content="Reset Watermark"
+                Click="ResetWatermarkButton_OnClick" />
+      </StackPanel>
+
+      <TextBlock x:Name="ComposerStatusText" Grid.Row="4" Grid.ColumnSpan="4" Text="Ready"
+                 Foreground="#9CA2AD" FontSize="11" VerticalAlignment="Center" />
+      <Button Grid.Row="4" Grid.Column="4" Content="Reset Selected" Click="ResetSelectedButton_OnClick" />
+      <Button Grid.Row="4" Grid.Column="5" Content="Done" Click="DoneButton_OnClick" />
+    </Grid>
+  </Grid>
+</Window>

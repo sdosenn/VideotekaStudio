@@ -1,0 +1,46 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="VideotekaStudio.App.App"
+             RequestedThemeVariant="Dark">
+  <Application.Styles>
+    <FluentTheme />
+    <Style Selector="Window">
+      <Setter Property="FontFamily" Value="Inter" />
+      <Setter Property="Background" Value="#101114" />
+      <Setter Property="Foreground" Value="#E8E9EB" />
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="Background" Value="#2A2D33" />
+      <Setter Property="Foreground" Value="#F3F4F6" />
+      <Setter Property="BorderBrush" Value="#3A3E46" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="12,7" />
+    </Style>
+    <Style Selector="Button.accent">
+      <Setter Property="Background" Value="#C94740" />
+      <Setter Property="BorderBrush" Value="#E0645D" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.transport">
+      <Setter Property="Width" Value="50" />
+      <Setter Property="Height" Value="44" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="TextBox, ComboBox, NumericUpDown">
+      <Setter Property="Background" Value="#1C1F24" />
+      <Setter Property="BorderBrush" Value="#373B43" />
+      <Setter Property="Foreground" Value="#F1F2F4" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="Foreground" Value="#AEB3BD" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="LetterSpacing" Value="1.1" />
+    </Style>
+    <Style Selector="Border.panel">
+      <Setter Property="Background" Value="#17191E" />
+      <Setter Property="BorderBrush" Value="#292C32" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+  </Application.Styles>
+</Application>
