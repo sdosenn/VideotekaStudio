@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Install the UVR Denoise-Debleed (Mel-Band RoFormer by Gabox) runtime locally (Linux x86-64).
+"""Install UVR Denoise-Debleed (Mel-Band RoFormer by Gabox) locally, without PyTorch at run time.
 
-Creates .tools/uvr-denoise with its own Python venv (PyTorch XPU for Intel Arc, or CPU with --cpu),
-the pinned model checkpoint and ZFTurbo's MelBandRoformer source. No system packages are changed.
+1. Downloads the pinned model checkpoint and ZFTurbo's MelBandRoformer source.
+2. Converts the network to ONNX once, in a temporary venv with CPU PyTorch (removed afterwards,
+   together with the checkpoint unless --keep-checkpoint).
+3. Creates .tools/uvr-denoise/venv with NumPy and OpenVINO, which runs the model on an Intel GPU or
+   any x86 CPU (about 0.3 GB instead of the 7 GB PyTorch XPU environment).
+No system packages are changed.
 """
-import ctypes.util
 import hashlib
+import shutil
 import subprocess
-import tarfile
 import sys
 import urllib.request
 from pathlib import Path
@@ -15,7 +18,8 @@ from pathlib import Path
 project = Path(__file__).resolve().parent.parent
 root = project / '.tools' / 'uvr-denoise'
 venv = root / 'venv'
-cpu = '--cpu' in sys.argv
+export_venv = root / 'export-venv'
+keep_checkpoint = '--keep-checkpoint' in sys.argv
 
 MODEL_URL = ('https://huggingface.co/GaboxR67/MelBandRoformers/resolve/7860d31d8cc1c73b46c1cbdc2b497210c97478ae/'
              'melbandroformers/instrumental/denoisedebleed.ckpt')
@@ -25,12 +29,11 @@ SOURCES = {
     'mel_band_roformer.py': 'a28fce62020faad6461176660e012cf5799ae8a26c76fe4b2bc636f5b44b9fc5',
     'attend.py': 'c7abbc40a3fd20ff7f6001fa9f8ee9ad5df6452272712a5e719b8f8468bf2223',
 }
-TORCH = ['torch==2.9.1', '--index-url', 'https://download.pytorch.org/whl/cpu'] if cpu else \
-    ['torch==2.15.0', '--index-url', 'https://download.pytorch.org/whl/xpu']
-PACKAGES = ['numpy', 'einops', 'rotary-embedding-torch', 'beartype', 'packaging']
-# PyTorch XPU needs the Level Zero loader; intel-compute-runtime alone does not install it.
-LEVEL_ZERO_URL = 'https://archive.archlinux.org/packages/l/level-zero-loader/level-zero-loader-1.34.0-1-x86_64.pkg.tar.zst'
-LEVEL_ZERO_SHA256 = '0cfa729a0612450aae9b690ed2e25b0d5cdf40a15e87cc0d395dc39987075674'
+EXPORT_PACKAGES = [['torch==2.15.0', '--index-url', 'https://download.pytorch.org/whl/cpu'],
+                   ['numpy', 'einops', 'rotary-embedding-torch', 'beartype', 'packaging', 'onnx', 'onnxscript']]
+RUNTIME_PACKAGES = ['numpy', 'openvino']
+# Written into the runtime venv; a venv without it (such as the old PyTorch XPU one) is rebuilt.
+ENGINE = 'openvino-1'
 
 
 def download(url, target, sha256=None):
@@ -56,36 +59,49 @@ def download(url, target, sha256=None):
     temporary.replace(target)
 
 
-if not (venv / 'bin' / 'python').exists():
-    subprocess.check_call([sys.executable, '-m', 'venv', str(venv)])
-pip = [str(venv / 'bin' / 'python'), '-m', 'pip', 'install', '--disable-pip-version-check']
-subprocess.check_call(pip + TORCH)
-subprocess.check_call(pip + PACKAGES)
+def python(environment):
+    return environment / ('Scripts/python.exe' if sys.platform == 'win32' else 'bin/python')
 
-base = f'https://raw.githubusercontent.com/ZFTurbo/Music-Source-Separation-Training/{SOURCE_COMMIT}'
-for name, sha256 in SOURCES.items():
-    download(f'{base}/models/bs_roformer/{name}', root / 'model' / name, sha256)
-download(f'{base}/LICENSE', root / 'licenses' / 'Music-Source-Separation-Training-LICENSE')
-# librosa is only used for its mel filter bank; uvr_denoise.py provides that instead.
-source = root / 'model' / 'mel_band_roformer.py'
-text = source.read_text()
-text = text.replace('from models.bs_roformer.attend import Attend', 'from attend import Attend')
-text = text.replace('from librosa import filters', 'from mel_filters import filters')
-(root / 'model' / 'mel_band_roformer_patched.py').write_text(text)
 
-if not cpu and not ctypes.util.find_library('ze_loader'):
-    package = root / 'downloads' / Path(LEVEL_ZERO_URL).name
-    download(LEVEL_ZERO_URL, package, LEVEL_ZERO_SHA256)
-    (root / 'lib').mkdir(exist_ok=True)
-    with tarfile.open(package, 'r:zst') as archive:
-        for member in archive.getmembers():
-            name = Path(member.name).name
-            if name.startswith('libze_loader.so'):
-                member.name = name
-                archive.extract(member, root / 'lib', filter='data')
-            elif member.name.endswith('licenses/level-zero-loader/LICENSE'):
-                (root / 'licenses' / 'level-zero-loader-LICENSE').write_bytes(archive.extractfile(member).read())
+def create(environment, packages):
+    subprocess.check_call([sys.executable, '-m', 'venv', str(environment)])
+    pip = [str(python(environment)), '-m', 'pip', 'install', '--disable-pip-version-check']
+    for group in packages:
+        subprocess.check_call(pip + group)
 
-download(MODEL_URL, root / 'denoisedebleed.ckpt', MODEL_SHA256)
-print('Installed UVR Denoise-Debleed (Mel-Band RoFormer by Gabox) with PyTorch',
-      'CPU' if cpu else 'XPU', 'under', root)
+
+model = root / 'uvr.onnx'
+if not model.exists() or not (root / 'uvr.bands.npz').exists():
+    base = f'https://raw.githubusercontent.com/ZFTurbo/Music-Source-Separation-Training/{SOURCE_COMMIT}'
+    for name, sha256 in SOURCES.items():
+        download(f'{base}/models/bs_roformer/{name}', root / 'model' / name, sha256)
+    download(f'{base}/LICENSE', root / 'licenses' / 'Music-Source-Separation-Training-LICENSE')
+    # librosa is only used for its mel filter bank; tools/uvr-denoise/mel_filters.py provides that instead.
+    source = root / 'model' / 'mel_band_roformer.py'
+    text = source.read_text()
+    text = text.replace('from models.bs_roformer.attend import Attend', 'from attend import Attend')
+    text = text.replace('from librosa import filters', 'from mel_filters import filters')
+    (root / 'model' / 'mel_band_roformer_patched.py').write_text(text)
+    download(MODEL_URL, root / 'denoisedebleed.ckpt', MODEL_SHA256)
+
+    print('Converting the model to ONNX (temporary CPU PyTorch)…')
+    shutil.rmtree(export_venv, ignore_errors=True)
+    create(export_venv, EXPORT_PACKAGES)
+    try:
+        subprocess.check_call([str(python(export_venv)), str(project / 'tools' / 'uvr-denoise' / 'export_onnx.py'), str(root)])
+    finally:
+        shutil.rmtree(export_venv, ignore_errors=True)
+    shutil.rmtree(root / 'ov-cache', ignore_errors=True)
+
+installed = (venv / 'engine').read_text().strip() if (venv / 'engine').exists() else None
+if installed != ENGINE:
+    shutil.rmtree(venv, ignore_errors=True)
+    create(venv, [RUNTIME_PACKAGES])
+    (venv / 'engine').write_text(ENGINE + '\n')
+
+# Left over by the PyTorch XPU runtime, or only needed for the conversion.
+for leftover in ['lib', 'downloads']:
+    shutil.rmtree(root / leftover, ignore_errors=True)
+if not keep_checkpoint:
+    (root / 'denoisedebleed.ckpt').unlink(missing_ok=True)
+print('Installed UVR Denoise-Debleed (Mel-Band RoFormer by Gabox) with OpenVINO under', root)

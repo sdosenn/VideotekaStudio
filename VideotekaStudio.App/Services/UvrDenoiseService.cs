@@ -8,6 +8,7 @@ using VideotekaStudio.App.Models;
 namespace VideotekaStudio.App.Services;
 
 // UVR Denoise-Debleed (Mel-Band RoFormer by Gabox), installed by tools/install-uvr-denoise.py.
+// The model runs from ONNX on OpenVINO (Intel GPU or CPU) or ONNX Runtime; no PyTorch at run time.
 // The model is far from real time on CPU, so each source file is cleaned once, whole, and cached;
 // preview and export then read the cleaned file with the same timing as the source.
 public static class UvrDenoiseService
@@ -37,10 +38,14 @@ public static class UvrDenoiseService
     private static readonly ConcurrentDictionary<string, string> Devices = new();
 
     public static bool IsInstalled =>
-        File.Exists(Path.Combine(ExportToolPaths.UvrDenoise, "venv", "bin", "python")) &&
-        File.Exists(Path.Combine(ExportToolPaths.UvrDenoise, "denoisedebleed.ckpt")) &&
-        File.Exists(Path.Combine(ExportToolPaths.UvrDenoise, "model", "mel_band_roformer_patched.py")) &&
+        File.Exists(UvrPython) &&
+        File.Exists(Path.Combine(ExportToolPaths.UvrDenoise, "uvr.onnx")) &&
+        File.Exists(Path.Combine(ExportToolPaths.UvrDenoise, "uvr.bands.npz")) &&
         File.Exists(ExportToolPaths.UvrDenoiseScript);
+
+    private static string UvrPython => OperatingSystem.IsWindows()
+        ? Path.Combine(ExportToolPaths.UvrDenoise, "venv", "Scripts", "python.exe")
+        : Path.Combine(ExportToolPaths.UvrDenoise, "venv", "bin", "python");
 
     public static string? CachedPath(string path)
     {
@@ -89,7 +94,7 @@ public static class UvrDenoiseService
             var temporary = output + ".tmp.wav";
             var decoder = Start("ffmpeg", false, true, "-v", "error", "-nostdin", "-i", path, "-map", "0:a:0", "-vn",
                 "-ar", "44100", "-ac", "2", "-f", "f32le", "pipe:1");
-            var worker = Start(Path.Combine(ExportToolPaths.UvrDenoise, "venv", "bin", "python"), true, true,
+            var worker = Start(UvrPython, true, true,
                 ExportToolPaths.UvrDenoiseScript, "--root", ExportToolPaths.UvrDenoise);
             // 44.1 kHz model output back to the 48 kHz the rest of the audio pipeline uses.
             var encoder = Start("ffmpeg", true, false, "-v", "error", "-y", "-f", "f32le", "-ar", "44100", "-ac", "2", "-i", "pipe:0",
@@ -108,7 +113,7 @@ public static class UvrDenoiseService
                         lastReport.Restart();
                         if (line.StartsWith("progress ") && double.TryParse(line[9..], CultureInfo.InvariantCulture, out var seconds))
                             ProgressChanged?.Invoke(path, duration > 0 ? Math.Clamp(seconds / duration, 0, 1) : 0);
-                        else if (line.StartsWith("device ")) Devices[path] = line[7..].Trim() == "cpu" ? "CPU" : "GPU";
+                        else if (line.StartsWith("device ")) Devices[path] = line[7..].TrimStart().StartsWith("cpu") ? "CPU" : "GPU";
                         else errors.AppendLine(line);
                     }
                 });
@@ -161,10 +166,6 @@ public static class UvrDenoiseService
             RedirectStandardInput = input, RedirectStandardOutput = output
         };
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
-        // The installer puts a private Level Zero loader here when the system has none; PyTorch XPU needs it.
-        var levelZero = Path.Combine(ExportToolPaths.UvrDenoise, "lib");
-        if (executable != "ffmpeg" && Directory.Exists(levelZero))
-            info.Environment["LD_LIBRARY_PATH"] = levelZero + (Environment.GetEnvironmentVariable("LD_LIBRARY_PATH") is { Length: > 0 } existing ? ":" + existing : "");
         var process = Process.Start(info) ?? throw new InvalidOperationException($"Could not start {Path.GetFileName(executable)}.");
         Running[process] = 0;
         return process;

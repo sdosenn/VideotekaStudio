@@ -1,9 +1,11 @@
-"""UVR Denoise-Debleed (Mel-Band RoFormer by Gabox) as a streaming filter.
+"""UVR Denoise-Debleed (Mel-Band RoFormer by Gabox) as a streaming filter, without PyTorch.
 
+The network runs from uvr.onnx (made once by export_onnx.py) on OpenVINO (Intel GPU, any x86 CPU) or
+ONNX Runtime (its execution providers cover other GPUs); STFT/iSTFT run in NumPy with torch.stft's maths.
 Reads 44.1 kHz stereo float32 PCM on stdin and writes the cleaned audio in the same format on stdout.
 Chunking, overlap and edge fades follow ZFTurbo's demix (chunk 485100, overlap 2, fade chunk/10),
 done incrementally so hours of tape never have to fit in memory.
-Progress goes to stderr as "progress <input seconds>"; "device <name>" is printed once the model is ready.
+Progress goes to stderr as "progress <input seconds>"; "device gpu|cpu <engine>" is printed once the model is ready.
 """
 import argparse
 import os
@@ -11,54 +13,94 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import torch
 
 RATE = 44100
 CHUNK = 485100
 STEP = CHUNK // 2
 FADE = CHUNK // 10
 BORDER = CHUNK - STEP
-# Largest attention matrix built at once (bytes).
-ATTENTION_BYTES = 256 << 20
-
-CONFIG = dict(
-    dim=384, depth=6, stereo=True, num_stems=1, time_transformer_depth=1, freq_transformer_depth=1,
-    num_bands=60, dim_head=64, heads=8, attn_dropout=0, ff_dropout=0, flash_attn=True, dim_freqs_in=1025,
-    sample_rate=RATE, stft_n_fft=2048, stft_hop_length=441, stft_win_length=2048, stft_normalized=False,
-    mask_estimator_depth=2, multi_stft_resolution_loss_weight=1.0,
-    multi_stft_resolutions_window_sizes=(4096, 2048, 1024, 512, 256), multi_stft_hop_size=147,
-    multi_stft_normalized=False)
+N_FFT, HOP = 2048, 441
+WINDOW = (0.5 - 0.5 * np.cos(2 * np.pi * np.arange(N_FFT) / N_FFT)).astype(np.float32)   # periodic Hann
 
 
-def sliced_attention(flash_attn):
-    """Attention in batch slices outside CUDA. Intel GPUs have no flash kernel, so PyTorch builds the whole
-    attention matrix: 60 bands x 8 heads x 1101^2 frames per chunk, several GB on an 8 GB card that the
-    desktop shares. The overflow is paged to system RAM and the GPU stalls on it, freezing the desktop."""
-    def attend(self, q, k, v):
-        if q.is_cuda:
-            return flash_attn(self, q, k, v)
-        size = q.shape[1] * q.shape[2] * k.shape[2] * q.element_size()
-        step = max(1, ATTENTION_BYTES // max(1, size))
-        if step >= q.shape[0]:
-            return flash_attn(self, q, k, v)
-        return torch.cat([flash_attn(self, q[i:i + step], k[i:i + step], v[i:i + step])
-                          for i in range(0, q.shape[0], step)])
-    return attend
+def stft(audio):
+    """torch.stft(center=True, pad_mode='reflect', onesided, not normalized): (channels, 1025, frames) complex."""
+    padded = np.pad(audio, ((0, 0), (N_FFT // 2, N_FFT // 2)), mode='reflect')
+    frames = 1 + (padded.shape[1] - N_FFT) // HOP
+    index = np.arange(N_FFT)[None, :] + HOP * np.arange(frames)[:, None]
+    return np.fft.rfft(padded[:, index] * WINDOW, axis=-1).transpose(0, 2, 1)
 
 
-def load_model(root, device_name):
-    sys.path[:0] = [str(Path(__file__).resolve().parent), str(root / 'model')]
-    import attend
-    attend.Attend.flash_attn = sliced_attention(attend.Attend.flash_attn)
-    from mel_band_roformer_patched import MelBandRoformer
-    model = MelBandRoformer(**CONFIG)
-    state = torch.load(root / 'denoisedebleed.ckpt', map_location='cpu', weights_only=False)
-    state = state.get('state_dict', state.get('state', state)) if isinstance(state, dict) else state
-    model.load_state_dict(state)
-    if device_name == 'auto':
-        device_name = 'xpu' if hasattr(torch, 'xpu') and torch.xpu.is_available() else 'cpu'
-    device = torch.device(device_name)
-    return model.to(device).eval(), device
+def istft(spectrum):
+    """torch.istft with the same settings: overlap-add divided by the summed squared window."""
+    frames = spectrum.shape[-1]
+    pieces = np.fft.irfft(spectrum.transpose(0, 2, 1), n=N_FFT, axis=-1) * WINDOW
+    length = N_FFT + HOP * (frames - 1)
+    out = np.zeros((spectrum.shape[0], length))
+    envelope = np.zeros(length)
+    for i in range(frames):
+        out[:, i * HOP:i * HOP + N_FFT] += pieces[:, i]
+        envelope[i * HOP:i * HOP + N_FFT] += WINDOW.astype(np.float64) ** 2
+    out = out / np.where(envelope > 1e-11, envelope, 1)
+    return out[:, N_FFT // 2:N_FFT // 2 + HOP * (frames - 1)].astype(np.float32)
+
+
+def best_backend():
+    """The fastest engine installed: OpenVINO on an Intel GPU, an ONNX Runtime GPU provider, else the CPU."""
+    try:
+        import openvino as ov
+        if any(device.startswith('GPU') for device in ov.Core().available_devices):
+            return 'ov:GPU'
+    except ImportError:
+        ov = None
+    try:
+        import onnxruntime as ort
+        for provider in ('TensorrtExecutionProvider', 'CUDAExecutionProvider', 'MIGraphXExecutionProvider',
+                         'DmlExecutionProvider', 'CoreMLExecutionProvider'):
+            if provider in ort.get_available_providers():
+                return 'ort:' + provider
+    except ImportError:
+        if ov is None:
+            raise
+    return 'ov:CPU' if ov is not None else 'ort:CPUExecutionProvider'
+
+
+class Model:
+    def __init__(self, root, backend):
+        # backend: 'ort:<ExecutionProvider>' (ONNX Runtime) or 'ov:<device>' (OpenVINO, e.g. ov:GPU).
+        kind, _, device = backend.partition(':')
+        if kind == 'ov':
+            import openvino as ov
+            precision = 'f32' if device == 'CPU' else 'f16'
+            core = ov.Core()
+            core.set_property({'CACHE_DIR': str(root / 'ov-cache')})
+            compiled = core.compile_model(str(root / 'uvr.onnx'), device, {'INFERENCE_PRECISION_HINT': precision})
+            request = compiled.create_infer_request()
+            self.name = f"{'cpu' if device == 'CPU' else 'gpu'} OpenVINO {device} {precision}"
+            self.infer = lambda real: request.infer({0: real})[compiled.output(0)]
+        else:
+            import onnxruntime as ort
+            options = ort.SessionOptions()
+            options.intra_op_num_threads = os.cpu_count() or 1
+            session = ort.InferenceSession(str(root / 'uvr.onnx'), options, providers=[device or 'CPUExecutionProvider', 'CPUExecutionProvider'])
+            provider = session.get_providers()[0]
+            self.name = f"{'cpu' if provider == 'CPUExecutionProvider' else 'gpu'} ONNX Runtime {provider}"
+            self.infer = lambda real: session.run(None, {'stft': real})[0]
+        bands = np.load(root / 'uvr.bands.npz')
+        self.freq_indices = bands['freq_indices']
+        self.denominator = np.repeat(bands['num_bands_per_freq'], 2).astype(np.float32)[:, None]
+
+    def __call__(self, audio):
+        spectrum = stft(audio)                                            # (2, 1025, t)
+        packed = spectrum.transpose(1, 0, 2).reshape(-1, spectrum.shape[-1])   # '(f s) t'
+        real = np.stack([packed.real, packed.imag], axis=-1)[None].astype(np.float32)
+        mask = self.infer(real)[0]                                        # (band frequencies, t, 2)
+        summed = np.zeros(packed.shape, dtype=np.complex64)
+        np.add.at(summed, self.freq_indices, mask[..., 0] + 1j * mask[..., 1])
+        packed = packed * (summed / np.maximum(self.denominator, 1e-8))
+        spectrum = packed.reshape(-1, 2, packed.shape[-1]).transpose(1, 0, 2).copy()
+        spectrum[:, 0] = 0                                                # zero_dc
+        return istft(spectrum)
 
 
 def window(first, last):
@@ -80,9 +122,8 @@ def pad_reflect(part, size):
 
 
 class Stream:
-    def __init__(self, model, device, output, precision):
-        self.model, self.device, self.output = model, device, output
-        self.autocast = precision == 'fp16' and device.type != 'cpu'
+    def __init__(self, model, output):
+        self.model, self.output = model, output
         self.input = np.zeros((2, 0), dtype=np.float32)   # padded input from position self.position
         self.result = np.zeros((2, CHUNK), dtype=np.float32)
         self.counter = np.zeros(CHUNK, dtype=np.float32)
@@ -93,11 +134,7 @@ class Stream:
         self.first = True
 
     def run(self, part):
-        with torch.inference_mode(), torch.autocast(self.device.type, dtype=torch.float16, enabled=self.autocast):
-            x = torch.from_numpy(np.ascontiguousarray(part))[None].to(self.device)
-            y = self.model(x)
-        # istft may return a few samples less than the chunk.
-        y = y.float()[0].cpu().numpy()[:, :CHUNK]
+        y = self.model(part)[:, :CHUNK]
         return np.pad(y, ((0, 0), (0, CHUNK - y.shape[1])))
 
     def chunk(self, last):
@@ -153,15 +190,13 @@ class Stream:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--root', required=True, help='.tools/uvr-denoise directory')
-    parser.add_argument('--device', default='auto', help='auto, xpu or cpu')
-    parser.add_argument('--precision', default='fp16', choices=['fp16', 'fp32'])
+    parser.add_argument('--root', required=True, help='folder with uvr.onnx and uvr.bands.npz')
+    parser.add_argument('--backend', default='auto', help="auto, ov:<device> (OpenVINO) or ort:<provider> (ONNX Runtime)")
     args = parser.parse_args()
-    torch.set_num_threads(max(1, os.cpu_count() or 1))
-    model, device = load_model(Path(args.root), args.device)
-    print('device', device.type, flush=True, file=sys.stderr)
+    model = Model(Path(args.root), best_backend() if args.backend == 'auto' else args.backend)
+    print('device', model.name, flush=True, file=sys.stderr)
     stdin, stdout = sys.stdin.buffer, sys.stdout.buffer
-    stream = Stream(model, device, stdout, args.precision)
+    stream = Stream(model, stdout)
     block = STEP * 8
     pending = b''
     while True:

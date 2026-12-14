@@ -10,10 +10,9 @@ Music-Source-Separation-Training, commit 3a551edad007107767d44e55f1bed6e29235023
 directory). The installer changes two imports: `Attend` is loaded from the same directory, and librosa's mel
 filter bank is replaced by `tools/uvr-denoise/mel_filters.py`, a copy of the same Slaney formula.
 
-Runtime: PyTorch (BSD-3-Clause) with Intel XPU or CPU, einops, rotary-embedding-torch, beartype, numpy,
-installed into `.tools/uvr-denoise/venv` by `tools/install-uvr-denoise.py`.
+Conversion (install time only): PyTorch CPU (BSD-3-Clause), einops, rotary-embedding-torch, beartype, onnx and
+onnxscript in a temporary venv, deleted after `tools/uvr-denoise/export_onnx.py` has written `uvr.onnx`.
+The converted model is made on the user's machine from the original checkpoint and is not redistributed.
 
-Level Zero loader: Arch Linux `level-zero-loader` 1.34.0-1 (https://github.com/oneapi-src/level-zero, MIT),
-SHA-256 0cfa729a0612450aae9b690ed2e25b0d5cdf40a15e87cc0d395dc39987075674. Only `libze_loader.so*` is
-extracted into `.tools/uvr-denoise/lib`, and only when the system has no loader. Its license is copied
-to `.tools/uvr-denoise/licenses`.
+Runtime: OpenVINO (Apache-2.0) and NumPy (BSD-3-Clause), installed into `.tools/uvr-denoise/venv` by
+`tools/install-uvr-denoise.py`; ONNX Runtime (MIT) is used instead when installed there.

@@ -42,9 +42,8 @@ public partial class AboutWindow : Window
         ("Audacity Noise Reduction (adapted)", "Dominic Mazzoni, Paul Licameli", "GPL-2.0+"),
         ("UVR Denoise-Debleed model", "Gabox", "No license given"),
         ("Music-Source-Separation-Training", "ZFTurbo", "MIT"),
-        ("PyTorch", "PyTorch contributors", "BSD-3-Clause"),
-        ("Level Zero loader", "Intel", "MIT"),
-        ("OpenFX API headers", "Academy Software Foundation", "BSD-3-Clause")
+        ("PyTorch (model conversion at install)", "PyTorch contributors", "BSD-3-Clause"),
+        ("NumPy", "NumPy developers", "BSD-3-Clause")
     ];
 
     private void LoadNotices()
