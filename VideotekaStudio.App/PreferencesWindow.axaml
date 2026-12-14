@@ -1,0 +1,34 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="VideotekaStudio.App.PreferencesWindow"
+        Title="Preferences"
+        Width="560" SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="16" Spacing="10" Background="#101114">
+    <TextBlock Text="TOOL PATHS" Classes="section" />
+    <TextBlock Text="Programs and plug-ins used for export. Leave the defaults unless a tool lives somewhere else."
+               TextWrapping="Wrap" Foreground="#858B96" FontSize="11" />
+    <Grid ColumnDefinitions="150,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="4">
+      <TextBlock Text="vspipe (VapourSynth)" VerticalAlignment="Center" />
+      <TextBox x:Name="VspipePathInput" Grid.Column="1" TextChanged="PathInput_OnTextChanged" />
+      <Button Grid.Column="2" Content="Browse…" Click="BrowseVspipe_OnClick" />
+      <TextBlock x:Name="VspipeStatus" Grid.Row="1" Grid.Column="1" FontSize="11" />
+
+      <TextBlock Grid.Row="2" Text="Video encoder" VerticalAlignment="Center" />
+      <TextBox x:Name="EncoderPathInput" Grid.Row="2" Grid.Column="1" TextChanged="PathInput_OnTextChanged" />
+      <Button Grid.Row="2" Grid.Column="2" Content="Browse…" Click="BrowseEncoder_OnClick" />
+      <TextBlock x:Name="EncoderStatus" Grid.Row="3" Grid.Column="1" FontSize="11" />
+
+      <TextBlock Grid.Row="4" Text="VapourSynth plug-ins" VerticalAlignment="Center" />
+      <TextBox x:Name="PluginPathInput" Grid.Row="4" Grid.Column="1" TextChanged="PathInput_OnTextChanged" />
+      <Button Grid.Row="4" Grid.Column="2" Content="Browse…" Click="BrowsePlugins_OnClick" />
+      <TextBlock x:Name="PluginStatus" Grid.Row="5" Grid.Column="1" FontSize="11" />
+    </Grid>
+    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" Margin="0,6,0,0">
+      <Button Content="Reset to defaults" Click="ResetButton_OnClick" />
+      <Button Grid.Column="2" Content="Cancel" Width="80" HorizontalContentAlignment="Center" Click="CancelButton_OnClick" />
+      <Button Grid.Column="3" Content="Save" Width="80" HorizontalContentAlignment="Center" Click="SaveButton_OnClick" />
+    </Grid>
+  </StackPanel>
+</Window>

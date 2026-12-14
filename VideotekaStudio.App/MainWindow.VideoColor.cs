@@ -43,6 +43,22 @@ public partial class MainWindow
         if (_lastPreviewFrame is { } frame) PaintPreviewFrame(frame);
     }
 
+    private void ApplyAllClipSettings_OnClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (SelectedClip is not { } source)
+        {
+            ExportStatusText.Text = "Select a clip first.";
+            return;
+        }
+        var count = ClipSettings.ApplyToAll(source, _clips);
+        ExportStatusText.Text = count == 0 ? "No other clips to apply the settings to."
+            : $"All settings of {source.DisplayName} applied to {count} other clip{(count == 1 ? "" : "s")}.";
+        if (count == 0) return;
+        ScheduleEditCheckpoint();
+        SchedulePlaybackRestartForAudioChange();
+        if (_lastPreviewFrame is { } frame) PaintPreviewFrame(frame);
+    }
+
     private void ResetVideoColor_OnClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if (SelectedClip is not { HasVideo: true }) return;

@@ -101,9 +101,6 @@ public partial class MainWindow : Window
             if (FindClipAtTimelinePosition(Timeline.Position) >= 0)
                 ScheduleFrameSeek(quickPreview: false);
         };
-        VspipePathInput.Text = ExportToolPaths.Vspipe;
-        QsvPathInput.Text = ExportToolPaths.QsvEnc;
-        PluginPathInput.Text = ExportToolPaths.Plugins;
         UpdateProjectCanvas();
 
         _previewBitmap = new WriteableBitmap(
@@ -345,6 +342,16 @@ public partial class MainWindow : Window
     private void ExportVideoMenuItem_OnClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if (ExportButton.IsEnabled) ExportButton_OnClick(sender, e);
+    }
+
+    // Export tool locations, edited in Options › Preferences and saved with the export preferences.
+    private ToolPaths _toolPaths = new(ExportToolPaths.Vspipe, ExportToolPaths.QsvEnc, ExportToolPaths.Plugins);
+
+    private async void PreferencesMenuItem_OnClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (await new PreferencesWindow(_toolPaths).ShowDialog<ToolPaths?>(this) is not { } paths) return;
+        _toolPaths = paths;
+        SaveExportPreferences();
     }
 
     private async void AboutMenuItem_OnClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
@@ -945,9 +952,10 @@ public partial class MainWindow : Window
         FineSharpBeforeUpscaleToggle.IsChecked = settings.FineSharpBeforeUpscale;
         VideoCodecCombo.SelectedIndex = string.Equals(settings.VideoCodec, "av1", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
         CqpQualityInput.Value = settings.EffectiveCqpQuality;
-        VspipePathInput.Text = File.Exists(settings.VspipePath) ? settings.VspipePath : ExportToolPaths.Vspipe;
-        QsvPathInput.Text = File.Exists(settings.QsvEncPath) ? settings.QsvEncPath : ExportToolPaths.QsvEnc;
-        PluginPathInput.Text = Directory.Exists(settings.ExtraPluginPath) ? settings.ExtraPluginPath : ExportToolPaths.Plugins;
+        _toolPaths = new ToolPaths(
+            File.Exists(settings.VspipePath) ? settings.VspipePath : ExportToolPaths.Vspipe,
+            File.Exists(settings.QsvEncPath) ? settings.QsvEncPath : ExportToolPaths.QsvEnc,
+            Directory.Exists(settings.ExtraPluginPath) ? settings.ExtraPluginPath : ExportToolPaths.Plugins);
     }
 
     private void VideoCodecCombo_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -1423,6 +1431,7 @@ public partial class MainWindow : Window
         Timeline.WatermarkSelected = true;
         Timeline.InvalidateVisual();
         WatermarkInspectorPanel.IsVisible = true;
+        InspectorTabs.SelectedIndex = 1;
         WatermarkFileText.Text = Path.GetFileName(_watermark.ImagePath);
         _loadingWatermarkControls = true;
         WatermarkRotationInput.Value = (decimal)_watermark.RotationDegrees;
@@ -1612,6 +1621,11 @@ public partial class MainWindow : Window
             else if (e.Key == Key.Q)
             {
                 ExitMenuItem_OnClick(null, new Avalonia.Interactivity.RoutedEventArgs());
+                e.Handled = true;
+            }
+            else if (e.Key == Key.OemComma)
+            {
+                PreferencesMenuItem_OnClick(null, new Avalonia.Interactivity.RoutedEventArgs());
                 e.Handled = true;
             }
         }
@@ -2070,9 +2084,9 @@ public partial class MainWindow : Window
             CropTop = _projectCropTop,
             CropWidth = _projectCropWidth,
             CropHeight = _projectCropHeight,
-            VspipePath = VspipePathInput.Text?.Trim() ?? string.Empty,
-            QsvEncPath = QsvPathInput.Text?.Trim() ?? string.Empty,
-            ExtraPluginPath = PluginPathInput.Text?.Trim() ?? string.Empty
+            VspipePath = _toolPaths.Vspipe,
+            QsvEncPath = _toolPaths.Encoder,
+            ExtraPluginPath = _toolPaths.Plugins
         };
     }
 

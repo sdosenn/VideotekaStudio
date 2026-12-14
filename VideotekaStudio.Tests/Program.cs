@@ -75,6 +75,7 @@ await UvrDenoiseChecks.RunAsync(args.Contains("--uvr-denoise-integration"));
 await NoiseProfileChecks.RunAsync(args.Contains("--noise-profile-integration"));
 await CensorChecks.RunAsync();
 await DenoiseChunkChecks.RunAsync();
+ClipSettingsChecks.Run();
 await AudioDenoiseChecks.RunBenchmarkAsync(6);
 await ScreenshotProcessingChecks.RunAsync(args.Contains("--screenshot-processing-integration"));
 await MotionDenoiseChecks.RunAsync(args.Contains("--motion-denoise-integration"));
