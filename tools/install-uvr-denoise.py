@@ -4,10 +4,11 @@
 1. Downloads the pinned model checkpoint and ZFTurbo's MelBandRoformer source.
 2. Converts the network to ONNX once, in a temporary venv with CPU PyTorch (removed afterwards,
    together with the checkpoint unless --keep-checkpoint).
-3. Creates .tools/uvr-denoise/venv with NumPy and OpenVINO, which runs the model on an Intel GPU or
-   any x86 CPU (about 0.3 GB instead of the 7 GB PyTorch XPU environment).
+3. Creates .tools/uvr-denoise/venv with NumPy and the engine for --gpu: OpenVINO for Intel (GPU) and
+   AMD on Linux (CPU), ONNX Runtime with CUDA for NVIDIA, ONNX Runtime DirectML for AMD on Windows.
 No system packages are changed.
 """
+import argparse
 import hashlib
 import shutil
 import subprocess
@@ -19,7 +20,11 @@ project = Path(__file__).resolve().parent.parent
 root = project / '.tools' / 'uvr-denoise'
 venv = root / 'venv'
 export_venv = root / 'export-venv'
-keep_checkpoint = '--keep-checkpoint' in sys.argv
+parser = argparse.ArgumentParser()
+parser.add_argument('--gpu', choices=['intel', 'nvidia', 'amd'], default='intel')
+parser.add_argument('--keep-checkpoint', action='store_true')
+args = parser.parse_args()
+keep_checkpoint = args.keep_checkpoint
 
 MODEL_URL = ('https://huggingface.co/GaboxR67/MelBandRoformers/resolve/7860d31d8cc1c73b46c1cbdc2b497210c97478ae/'
              'melbandroformers/instrumental/denoisedebleed.ckpt')
@@ -31,9 +36,13 @@ SOURCES = {
 }
 EXPORT_PACKAGES = [['torch==2.15.0', '--index-url', 'https://download.pytorch.org/whl/cpu'],
                    ['numpy', 'einops', 'rotary-embedding-torch', 'beartype', 'packaging', 'onnx', 'onnxscript']]
-RUNTIME_PACKAGES = ['numpy', 'openvino']
-# Written into the runtime venv; a venv without it (such as the old PyTorch XPU one) is rebuilt.
-ENGINE = 'openvino-1'
+RUNTIME_PACKAGES = {
+    'intel': ['numpy', 'openvino'],
+    'nvidia': ['numpy', 'onnxruntime-gpu[cuda,cudnn]'],
+    'amd': ['numpy', 'onnxruntime-directml'] if sys.platform == 'win32' else ['numpy', 'openvino'],
+}[args.gpu]
+# Written into the runtime venv; a venv with another engine (or the old PyTorch XPU one) is rebuilt.
+ENGINE = '2:' + ' '.join(RUNTIME_PACKAGES)
 
 
 def download(url, target, sha256=None):
@@ -104,4 +113,4 @@ for leftover in ['lib', 'downloads']:
     shutil.rmtree(root / leftover, ignore_errors=True)
 if not keep_checkpoint:
     (root / 'denoisedebleed.ckpt').unlink(missing_ok=True)
-print('Installed UVR Denoise-Debleed (Mel-Band RoFormer by Gabox) with OpenVINO under', root)
+print('Installed UVR Denoise-Debleed (Mel-Band RoFormer by Gabox) with', RUNTIME_PACKAGES[-1], 'under', root)

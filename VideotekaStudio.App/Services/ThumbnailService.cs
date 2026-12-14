@@ -2,13 +2,15 @@ using System.Diagnostics;
 using System.Globalization;
 using Avalonia.Media.Imaging;
 
+using VideotekaStudio.App.Models;
+
 namespace VideotekaStudio.App.Services;
 
 public sealed class ThumbnailService
 {
     public async Task<Bitmap?> CreateAsync(string path, double durationSeconds, CancellationToken cancellationToken = default)
     {
-        var info = new ProcessStartInfo("ffmpeg")
+        var info = new ProcessStartInfo(ExportToolPaths.Ffmpeg)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,

@@ -66,36 +66,45 @@ An Avalonia/.NET 10 prototype for cutting and exporting interlaced video. Source
 - Monitor and cancel exports; failures show scrollable, selectable error details without source-index progress spam and save complete diagnostics in `VideotekaStudio/ExportLogs` under the application configuration folder
 - Export a multi-clip timeline by QSV-encoding its segments and concatenating them without another encode pass
 
+## Setup
+
+Needs the .NET 10 SDK and Python 3.12+ (64-bit). On Linux also FFmpeg (`ffmpeg`, `ffprobe`) from the package manager; Windows gets FFmpeg 9.1 from the script. One script installs every other tool into `.tools`, pinned by version and SHA-256, without changing system packages:
+
+```bash
+python3 tools/setup.py
+```
+
+It detects the GPU (`--gpu intel|nvidia|amd` to override) and installs VapourSynth R82 with its plug-ins in a venv (`.tools/vs`), fmtconv/RemoveGrain/EEDI3m, mvsfunc and FineSharp, NNEDI3 Vulkan for GPU QTGMC, the matching encoder (QSVEncC, NVEncC or VCEEncC), the thread-safe DFTTest when g++ and FFTW are present (Linux), and UVR Denoise-Debleed (`--skip-uvr` to leave it out), then checks that everything loads. Tested on Linux with an Intel Arc; the Windows, NVIDIA and AMD paths are written but not yet tried.
+
 ## Running the application
 
 ```bash
-cd /home/sinisa/Documents/ChatGPT/VideotekaStudio
 ./run.sh
 ```
 
 Build without launching:
 
 ```bash
-dotnet build /home/sinisa/Documents/ChatGPT/VideotekaStudio/VideotekaStudio.slnx
+dotnet build VideotekaStudio.slnx
 ```
 
 Run the timeline navigation and edit-history regression checks:
 
 ```bash
-dotnet run --project /home/sinisa/Documents/ChatGPT/VideotekaStudio/VideotekaStudio.Tests/VideotekaStudio.Tests.csproj
+dotnet run --project VideotekaStudio.Tests
 ```
 
 Run the complete software line TBC recording check with a synthetic jittered interlaced video and test audio:
 
 ```bash
-dotnet run --project /home/sinisa/Documents/ChatGPT/VideotekaStudio/VideotekaStudio.Tests/VideotekaStudio.Tests.csproj -- --line-tbc-integration
+dotnet run --project VideotekaStudio.Tests -- --line-tbc-integration
 ```
 
 Software line TBC implementation and synthetic integration checks remain in the source for future use. Live Capture does not expose its controls or apply correction to preview/recording, including when older saved preferences enabled it.
 
-The Export inspector contains paths for `vspipe`, `QSVEncC`, and the VapourSynth plugin directory. This checkout uses the system `/usr/bin/vspipe` and prebuilt tools in `.tools/` at the project root. The `.tools/` directory is local and ignored by Git; keep it alongside the project to preserve export. Older project files pointing to missing `/tmp` tools automatically fall back to these paths. The required Python filter modules are loaded from `.tools/python` during export. No export component was compiled locally.
+Tool locations are in **Options › Preferences**: `vspipe`, the video encoder and the VapourSynth plug-in folder. By default they point into `.tools` (installed by `tools/setup.py`); without it the app falls back to the system `/usr/bin/vspipe`, `ffmpeg` and `python3`. The Python filter modules are loaded from `.tools/python` during export.
 
-Motion denoising uses the existing havsfunc/SMDegrain, MVTools and RemoveGrain dependencies. RF Strong additionally needs [DFTTest API4 v1.1](https://github.com/RyougiKukoc/VapourSynth-DFTTest-api4/releases/tag/v1.1), a GPL-3.0 frequency-domain Wiener filter. It is installed in this checkout; on another Linux x86_64 checkout with VapourSynth R79+, run `bash tools/install-dfttest.sh`. The installer verifies the pinned archive SHA-256 and preserves its license in `.tools/licenses/dfttest/LICENSE`.
+Motion denoising uses the existing havsfunc/SMDegrain, MVTools and RemoveGrain dependencies. RF Strong additionally needs [DFTTest API4 v1.1](https://github.com/RyougiKukoc/VapourSynth-DFTTest-api4/releases/tag/v1.1), a GPL-3.0 frequency-domain Wiener filter. `tools/setup.py` installs it.
 
 RF Strong now uses up to eight VapourSynth workers when the synchronized `stax_dfttest` plugin is installed. The patch protects DFTTest's per-thread buffer maps while allowing concurrent pixel processing; filtering parameters remain unchanged. Build/install it with `bash tools/install-dfttest-threadsafe.sh`; source revision, patch and license are documented in `third-party/dfttest/README.md`. Custom tool installations without this plugin retain the safe one-worker fallback. `python3 tools/verify-rf-threading.py` compares repeated one/eight-worker runs byte for byte; `--legacy` provides an original-plugin baseline. SMDegrain-only modes also use up to eight workers.
 
@@ -169,8 +178,8 @@ lossless source copy; VFR/other codecs and interactive stills keep bounded decod
 
 “GPU interpolation (Vulkan)” uses NNEDI3 Vulkan for QTGMC's interpolation and
 SourceMatch interpolators. Motion analysis stays on CPU. It is optional and does
-not silently reduce the selected QTGMC preset or SourceMatch level. Install its
-pinned runtime with `python3 tools/install-qtgmc-gpu.py`; see `third-party/qtgmc-gpu`.
+not silently reduce the selected QTGMC preset or SourceMatch level. `tools/setup.py` installs it;
+see `third-party/qtgmc-gpu`.
 “Sharpen before upscale (faster)” moves FineSharp to source resolution and changes
 the scale of sharpening, so existing projects retain their previous order unless
 you enable it. Watermark composition and encoding come afterwards.

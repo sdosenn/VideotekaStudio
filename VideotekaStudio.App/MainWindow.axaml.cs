@@ -946,7 +946,7 @@ public partial class MainWindow : Window
         VideoCodecCombo.SelectedIndex = string.Equals(settings.VideoCodec, "av1", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
         CqpQualityInput.Value = settings.EffectiveCqpQuality;
         _toolPaths = new ToolPaths(
-            File.Exists(settings.VspipePath) ? settings.VspipePath : ExportToolPaths.Vspipe,
+            File.Exists(settings.VspipePath) && settings.VspipePath != ExportToolPaths.SystemVspipe ? settings.VspipePath : ExportToolPaths.Vspipe,
             File.Exists(settings.QsvEncPath) ? settings.QsvEncPath : ExportToolPaths.QsvEnc,
             Directory.Exists(settings.ExtraPluginPath) ? settings.ExtraPluginPath : ExportToolPaths.Plugins);
     }

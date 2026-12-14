@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 
+using VideotekaStudio.App.Models;
+
 namespace VideotekaStudio.App.Services;
 
 public sealed record CaptureAudioLevels(double Left, double Right);
@@ -19,7 +21,7 @@ public sealed class LiveAudioLevelMonitor : IDisposable
     public void Start(string sourceName)
     {
         Stop();
-        var info = new ProcessStartInfo("ffmpeg")
+        var info = new ProcessStartInfo(ExportToolPaths.Ffmpeg)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,

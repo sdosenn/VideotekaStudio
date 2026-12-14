@@ -37,7 +37,7 @@ public static class MotionDenoiseService
             if (direct) sourceCache.RestoreBestSource(media.Path, cachePath);
             if (!direct)
             {
-                var decode = NewProcess("ffmpeg");
+                var decode = NewProcess(ExportToolPaths.Ffmpeg);
                 Add(decode, "-hide_banner", "-loglevel", "error", "-y", "-ss", Hqdn3dService.Format(seekFrame / fps),
                     "-i", media.Path, "-map", "0:v:0", "-an", "-frames:v", (warmup + count + 3).ToString(),
                     "-c:v", "ffv1", "-level", "3", sourcePath);
@@ -71,7 +71,7 @@ public static class MotionDenoiseService
             vsInfo.Environment["VAPOURSYNTH_EXTRA_PLUGIN_PATH"] = tools?.ExtraPluginPath ?? ExportToolPaths.Plugins;
             vsInfo.Environment["PYTHONPATH"] = tools?.PythonModulePath ?? ExportToolPaths.PythonModules;
             Add(vsInfo, "--progress", "-c", "y4m", scriptPath, "-");
-            var encodeInfo = NewProcess("ffmpeg");
+            var encodeInfo = NewProcess(ExportToolPaths.Ffmpeg);
             encodeInfo.RedirectStandardInput = true;
             var field = Hqdn3dService.IsInterlaced(media.FieldOrder)
                 ? Hqdn3dService.BottomFirst(media.FieldOrder) ? "bff" : "tff" : "prog";

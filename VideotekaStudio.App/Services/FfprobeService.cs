@@ -9,7 +9,7 @@ public sealed class FfprobeService
 {
     public async Task<MediaInfo> ProbeAsync(string path, CancellationToken cancellationToken = default)
     {
-        var startInfo = new ProcessStartInfo("ffprobe")
+        var startInfo = new ProcessStartInfo(ExportToolPaths.Ffprobe)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -67,7 +67,7 @@ public sealed class FfprobeService
     // Reads every packet without decoding (well under a second for an hour of FLAC) and takes the end time.
     private static async Task<double> MeasureDurationAsync(string path, string stream, CancellationToken cancellationToken)
     {
-        var info = new ProcessStartInfo("ffmpeg") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var info = new ProcessStartInfo(ExportToolPaths.Ffmpeg) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         foreach (var argument in new[] { "-v", "error", "-nostdin", "-nostats", "-i", path, "-map", stream, "-c", "copy",
                      "-f", "null", "-progress", "pipe:1", "-" })
             info.ArgumentList.Add(argument);

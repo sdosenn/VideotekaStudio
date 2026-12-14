@@ -76,11 +76,11 @@ public static class NoiseProfileService
             var fps = Math.Max(1, media.FramesPerSecond);
             var every = Math.Max(1, (int)Math.Round(Window * fps / Frames));
             var samples = Path.Combine(directory, "samples.mkv");
-            await RunAsync(Process("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", Hqdn3dService.Format(start),
+            await RunAsync(Process(ExportToolPaths.Ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-ss", Hqdn3dService.Format(start),
                 "-i", media.Path, "-map", "0:v:0", "-an", "-t", Hqdn3dService.Format(Window),
                 "-vf", $"select='not(mod(n\\,{every}))'", "-fps_mode", "passthrough", "-c:v", "ffv1", "-level", "3", samples), token);
             var field = Hqdn3dService.IsInterlaced(media.FieldOrder) ? Hqdn3dService.BottomFirst(media.FieldOrder) ? "bff" : "tff" : "prog";
-            var measure = Process("python3", Path.Combine(ModuleDirectory(), "noise_profile.py"), "measure", samples, field);
+            var measure = Process(ExportToolPaths.Python, Path.Combine(ModuleDirectory(), "noise_profile.py"), "measure", samples, field);
             measure.Environment["VAPOURSYNTH_EXTRA_PLUGIN_PATH"] = tools?.ExtraPluginPath ?? ExportToolPaths.Plugins;
             measure.Environment["PYTHONPATH"] = tools?.PythonModulePath ?? ExportToolPaths.PythonModules;
             var profile = await RunAsync(measure, token);

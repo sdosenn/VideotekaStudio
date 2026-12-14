@@ -92,12 +92,12 @@ public static class UvrDenoiseService
         {
             Directory.CreateDirectory(Path.GetDirectoryName(output)!);
             var temporary = output + ".tmp.wav";
-            var decoder = Start("ffmpeg", false, true, "-v", "error", "-nostdin", "-i", path, "-map", "0:a:0", "-vn",
+            var decoder = Start(ExportToolPaths.Ffmpeg, false, true, "-v", "error", "-nostdin", "-i", path, "-map", "0:a:0", "-vn",
                 "-ar", "44100", "-ac", "2", "-f", "f32le", "pipe:1");
             var worker = Start(UvrPython, true, true,
                 ExportToolPaths.UvrDenoiseScript, "--root", ExportToolPaths.UvrDenoise);
             // 44.1 kHz model output back to the 48 kHz the rest of the audio pipeline uses.
-            var encoder = Start("ffmpeg", true, false, "-v", "error", "-y", "-f", "f32le", "-ar", "44100", "-ac", "2", "-i", "pipe:0",
+            var encoder = Start(ExportToolPaths.Ffmpeg, true, false, "-v", "error", "-y", "-f", "f32le", "-ar", "44100", "-ac", "2", "-i", "pipe:0",
                 "-af", "aresample=48000:resampler=soxr", "-c:a", "pcm_f32le", "-rf64", "auto", temporary);
             try
             {

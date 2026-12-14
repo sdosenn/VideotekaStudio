@@ -106,7 +106,7 @@ public sealed partial class ExportService
             var listPath = Path.Combine(tempDirectory, "concat.txt");
             var lines = segmentPaths.Select(path => $"file '{path.Replace("'", "'\\''")}'");
             await File.WriteAllLinesAsync(listPath, lines, cancellationToken);
-            var info = NewProcess("ffmpeg");
+            var info = NewProcess(ExportToolPaths.Ffmpeg);
             AddArguments(info, "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0",
                 "-i", listPath);
             if (timelineAudio is not null) AddArguments(info, "-i", timelineAudio);
@@ -406,7 +406,7 @@ public sealed partial class ExportService
             vsInfo.Environment["VAPOURSYNTH_EXTRA_PLUGIN_PATH"] = settings.ExtraPluginPath;
             vsInfo.Environment["PYTHONPATH"] = settings.PythonModulePath;
             AddArguments(vsInfo, "--progress", "--start", selected, "--end", selected, "-c", "y4m", script, "-");
-            var encodeInfo = NewProcess("ffmpeg"); encodeInfo.RedirectStandardInput = true;
+            var encodeInfo = NewProcess(ExportToolPaths.Ffmpeg); encodeInfo.RedirectStandardInput = true;
             AddArguments(encodeInfo, "-v", "error", "-y", "-i", "pipe:0", "-frames:v", "1", "-vf",
                 "scale=in_color_matrix=" + (media.Height > 576 ? "bt709" : "bt601") + ",format=rgb24",
                 "-c:v", "png", outputPath);
@@ -444,7 +444,7 @@ public sealed partial class ExportService
     private static async Task CreateSilentAudioAsync(double duration, string audioPath, CancellationToken token,
         IProgress<ExportProgress>? progress = null, bool lossless = false)
     {
-        var info = NewProcess("ffmpeg");
+        var info = NewProcess(ExportToolPaths.Ffmpeg);
         AddArguments(info, "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
             "anullsrc=channel_layout=stereo:sample_rate=48000", "-t", Format(duration),
             "-c:a", lossless ? "pcm_s16le" : "aac", "-b:a", "192k", audioPath);
@@ -475,7 +475,7 @@ public sealed partial class ExportService
         var gain = settings.AudioGainDb.ToString("0.###", CultureInfo.InvariantCulture);
         var filter = $"atrim=duration={Format(sourceDuration)},asetpts=PTS-STARTPTS,volume={gain}dB," +
                      $"adelay={delayMilliseconds}:all=1,apad,atrim=duration={Format(videoDuration)}";
-        var info = NewProcess("ffmpeg");
+        var info = NewProcess(ExportToolPaths.Ffmpeg);
         AddArguments(info, "-hide_banner", "-loglevel", "error", "-y", "-ss", Format(Math.Max(0, sourceStart - sourceOffset)), "-i", sourcePath,
             "-t", Format(videoDuration), "-vn", "-map", "0:a:0?", "-af", filter,
             "-ar", "48000", "-ac", "2", "-c:a", lossless ? "pcm_s16le" : "aac", "-b:a", "192k", "-avoid_negative_ts", "make_zero", audioPath);
@@ -503,7 +503,7 @@ public sealed partial class ExportService
                      $"rotate={angle}:ow=rotw({angle}):oh=roth({angle}):c=none[wm];" +
                      $"color=c=black@0.0:s={settings.OutputWidth}x{settings.OutputHeight},format=rgba[canvas];" +
                      $"[canvas][wm]overlay=x={centerX}-overlay_w/2:y={centerY}-overlay_h/2:format=auto";
-        var info = NewProcess("ffmpeg");
+        var info = NewProcess(ExportToolPaths.Ffmpeg);
         AddArguments(info, "-hide_banner", "-loglevel", "error", "-y", "-i", watermark.ImagePath,
             "-filter_complex", filter, "-frames:v", "1", outputPath);
         using var process = Process.Start(info) ?? throw new InvalidOperationException("FFmpeg watermark preparation could not be started.");

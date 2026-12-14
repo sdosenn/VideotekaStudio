@@ -201,7 +201,7 @@ public sealed class PreviewPlayer : IDisposable
     private static Process StartFfmpeg(string path, double positionSeconds, bool singleFrame, int width, int height,
         Hqdn3dPreset denoise, string fieldOrder)
     {
-        var info = new ProcessStartInfo("ffmpeg")
+        var info = new ProcessStartInfo(ExportToolPaths.Ffmpeg)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -235,7 +235,7 @@ public sealed class PreviewPlayer : IDisposable
     {
         try
         {
-            var info = new ProcessStartInfo("ffmpeg")
+            var info = new ProcessStartInfo(ExportToolPaths.Ffmpeg)
             {
                 RedirectStandardError = true,
                 UseShellExecute = false,

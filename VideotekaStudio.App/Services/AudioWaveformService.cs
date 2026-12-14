@@ -1,5 +1,7 @@
 using System.Diagnostics;
 
+using VideotekaStudio.App.Models;
+
 namespace VideotekaStudio.App.Services;
 
 public sealed record AudioAnalysis(float[] Waveform, float[] LeftLevels, float[] RightLevels);
@@ -16,7 +18,7 @@ public sealed class AudioWaveformService
         var points = new float[Math.Max(100, pointCount)];
         var leftLevels = new float[points.Length];
         var rightLevels = new float[points.Length];
-        var info = new ProcessStartInfo("ffmpeg")
+        var info = new ProcessStartInfo(ExportToolPaths.Ffmpeg)
         {
             UseShellExecute = false,
             CreateNoWindow = true,

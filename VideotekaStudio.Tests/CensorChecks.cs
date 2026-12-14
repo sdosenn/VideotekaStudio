@@ -101,7 +101,7 @@ internal static class CensorChecks
             script.AppendLine("print('ok')");
             var path = Path.Combine(directory, "check.py");
             await File.WriteAllTextAsync(path, script.ToString());
-            var output = await RunAsync("python3", new() { ["VAPOURSYNTH_EXTRA_PLUGIN_PATH"] = ExportToolPaths.Plugins }, path);
+            var output = await RunAsync(ExportToolPaths.Python, new() { ["VAPOURSYNTH_EXTRA_PLUGIN_PATH"] = ExportToolPaths.Plugins }, path);
             Check(output.Trim().EndsWith("ok"), $"The censor filter must hide only frames 3–5 inside the box: {output}");
 
             // The whole still/export script, deinterlaced to double rate: the box lands on the right source seconds.

@@ -207,7 +207,7 @@ public sealed class ScreenshotService
         if (process.ExitCode != 0) throw new InvalidOperationException($"Screenshot export failed: {error}");
     }
 
-    private static ProcessStartInfo NewFfmpegProcess() => new("ffmpeg")
+    private static ProcessStartInfo NewFfmpegProcess() => new(ExportToolPaths.Ffmpeg)
     {
         RedirectStandardOutput = true,
         RedirectStandardError = true,

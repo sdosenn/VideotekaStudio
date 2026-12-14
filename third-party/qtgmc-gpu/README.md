@@ -3,8 +3,8 @@
 Optional GPU interpolation uses HolyWu's `vapoursynth-nnedi3vk` 1.0:
 https://github.com/HolyWu/VapourSynth-nnedi3vk
 
-`python3 tools/install-qtgmc-gpu.py` installs the pinned Linux x86-64 wheel under
-`.tools/qtgmc-gpu` and verifies SHA-256. The wheel's plugin/weights layout and GPL
+`tools/setup.py` installs the PyPI wheel (`vapoursynth-nnedi3vk==1.0`, Linux or Windows) into the
+VapourSynth venv and copies its plug-in folder to `.tools/qtgmc-gpu`. The wheel's plugin/weights layout and GPL
 license are retained; this directory includes the GPL-3.0-or-later license too.
 No system libraries or drivers are replaced. The plugin requires Vulkan 1.4.
 

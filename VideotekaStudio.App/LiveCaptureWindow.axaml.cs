@@ -306,7 +306,7 @@ public partial class LiveCaptureWindow : Window
             AudioInputCombo.SelectedItem is not CaptureAudioInput { IsNone: false } audio) return;
         try
         {
-            var info = new ProcessStartInfo("ffplay")
+            var info = new ProcessStartInfo(ExportToolPaths.Ffplay)
             {
                 RedirectStandardError = true,
                 UseShellExecute = false,

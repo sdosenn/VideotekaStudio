@@ -100,7 +100,7 @@ public static class AudioDenoiseService
                 {
                     var stage = new ExportProgressMonitor.Stage(duration, "Audio noise reduction", progress, "s");
                     stage.Start("Preparing cleaned audio for export · stage ETA calculating…");
-                    var encodeInfo = NewProcess("ffmpeg");
+                    var encodeInfo = NewProcess(ExportToolPaths.Ffmpeg);
                     encodeInfo.RedirectStandardInput = true;
                     Add(encodeInfo, "-v", "error", "-y", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", "pipe:0",
                         "-c:a", "pcm_f32le", "-rf64", "auto", temporary);
@@ -134,7 +134,7 @@ public static class AudioDenoiseService
 
     private static ProcessStartInfo Decode(string path, double start = 0, double? duration = null)
     {
-        var info = NewProcess("ffmpeg"); info.RedirectStandardOutput = true;
+        var info = NewProcess(ExportToolPaths.Ffmpeg); info.RedirectStandardOutput = true;
         Add(info, "-v", "error", "-ss", Hqdn3dService.Format(start), "-i", path, "-map", "0:a:0", "-vn");
         if (duration is not null) Add(info, "-t", Hqdn3dService.Format(duration.Value));
         Add(info, "-ar", "48000", "-ac", "2", "-f", "f32le", "pipe:1");

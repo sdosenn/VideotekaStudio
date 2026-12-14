@@ -20,7 +20,7 @@ public sealed partial class ExportService
             lists.Add(await PrepareTrackAudioAsync(segments, tracks[t].Select, tracks[t].Track, directory, settings, stage, token));
         }
         var output = Path.Combine(directory, "timeline-audio.mka");
-        var info = NewProcess("ffmpeg");
+        var info = NewProcess(ExportToolPaths.Ffmpeg);
         AddArguments(info, "-hide_banner", "-loglevel", "error", "-y");
         foreach (var list in lists) AddArguments(info, "-f", "concat", "-safe", "0", "-i", list);
         if (lists.Count > 1)

@@ -208,7 +208,7 @@ public sealed class LiveCaptureSession : IAsyncDisposable
         return true;
     }
 
-    internal static ProcessStartInfo NewFfmpegProcess(bool recording) => new("ffmpeg")
+    internal static ProcessStartInfo NewFfmpegProcess(bool recording) => new(ExportToolPaths.Ffmpeg)
     {
         RedirectStandardInput = recording,
         RedirectStandardOutput = true,

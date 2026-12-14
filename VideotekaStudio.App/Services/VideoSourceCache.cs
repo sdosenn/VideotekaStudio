@@ -38,7 +38,7 @@ internal sealed class VideoSourceCache(string? directory = null)
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { Debug.WriteLine(e.Message); }
 
-            var info = new ProcessStartInfo("ffprobe") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            var info = new ProcessStartInfo(ExportToolPaths.Ffprobe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
             foreach (var arg in new[] { "-v", "error", "-select_streams", "v:0", "-show_packets", "-show_entries", "packet=pts_time", "-of", "csv=p=0", media.Path })
                 info.ArgumentList.Add(arg);
             using var process = Process.Start(info) ?? throw new InvalidOperationException("ffprobe could not be started.");

@@ -57,7 +57,7 @@ public static class Hqdn3dService
         if (IsMotion(preset)) return await MotionDenoiseService.PrepareAsync(media, start, duration, preset, outputPath, token, tools, progress, allowDirectSource);
         var seek = Math.Max(0, start - .5);
         var warmup = start - seek;
-        var info = new ProcessStartInfo("ffmpeg")
+        var info = new ProcessStartInfo(ExportToolPaths.Ffmpeg)
         {
             UseShellExecute = false, RedirectStandardError = true, CreateNoWindow = true
         };
