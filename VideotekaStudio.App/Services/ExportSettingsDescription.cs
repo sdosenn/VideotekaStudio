@@ -22,12 +22,9 @@ internal static class ExportSettingsDescription
             ? $"Deinterlace: QTGMC {settings.QtgmcPreset} · SourceMatch {settings.SourceMatch} · sharpness {N(settings.QtgmcSharpness)}" +
                 (settings.EnableQtgmcGpu ? $" · Vulkan interpolation GPU {settings.QtgmcGpuDeviceIndex}" : "")
             : "Deinterlace: Off");
-        if (settings.AiUpscale.Enabled)
-            text.AppendLine($"AI upscale: Real-ESRGAN General · strength {N(Math.Clamp(settings.AiUpscale.Strength, 0, 1) * 100)}% · " +
-                $"{(AiUpscaleService.ResolveBackend(settings.AiUpscale) == AiUpscaleBackend.OpenVino ? "OpenVINO" : "Vulkan")} GPU {settings.AiUpscale.DeviceIndex}");
         text.AppendLine(settings.EnableFineSharp
             ? $"FineSharp: strength {N(settings.FineSharpStrength)} · equalization {N(settings.FineSharpEqualization)} · " +
-                (settings.FineSharpBeforeUpscale || settings.AiUpscale.Enabled ? "before upscale" : "after upscale")
+                (settings.FineSharpBeforeUpscale ? "before upscale" : "after upscale")
             : "FineSharp: Off");
         if (settings.CropLeft != 0 || settings.CropTop != 0 || settings.CropWidth != 1 || settings.CropHeight != 1)
             text.AppendLine($"Framing: x {N(settings.CropLeft * 100)}%, y {N(settings.CropTop * 100)}% · {N(settings.CropWidth * 100)}% × {N(settings.CropHeight * 100)}%");

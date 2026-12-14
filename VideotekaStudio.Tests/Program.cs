@@ -8,11 +8,6 @@ static void Check(bool condition, string message)
     if (!condition) throw new Exception(message);
 }
 
-if (args.Length >= 2 && args[0] == "--ai-performance-integration")
-{
-    await AiUpscalePerformanceChecks.RunAsync(args[1]);
-    return;
-}
 if (args.Length >= 2 && args[0] == "--export-performance-integration")
 {
     await ExportPerformanceChecks.RunAsync(args[1]);
@@ -63,7 +58,6 @@ await AudioTrackChecks.RunAsync(args.Contains("--audio-tracks-integration"));
 await ExportOptimizationChecks.RunAsync();
 TimelineScrubbingChecks.Run();
 TimelineInsertionChecks.Run();
-await AiUpscaleChecks.RunAsync(args.Contains("--ai-upscale-integration"));
 VideoColorChecks.Run();
 CaptureAudioLevelChecks.Run();
 await IntroEffectChecks.RunAsync();

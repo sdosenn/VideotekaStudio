@@ -21,7 +21,7 @@ internal static class TimelineOverlapChecks
         return output.ToArray();
     }
 
-    public static async Task RunAsync(bool motionDenoise = false, bool audioDenoise = false, bool desaturate = false, bool deinterlace = true, bool aiUpscale = false, bool testRange = false, bool intro = false)
+    public static async Task RunAsync(bool motionDenoise = false, bool audioDenoise = false, bool desaturate = false, bool deinterlace = true, bool testRange = false, bool intro = false)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"videoteka-overlap-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
@@ -69,8 +69,7 @@ internal static class TimelineOverlapChecks
             var settings = new ExportSettings
             {
                 EnableDeinterlace = deinterlace, EnableWatermark = false,
-                OutputWidth = aiUpscale ? 320 : 160, OutputHeight = aiUpscale ? 256 : 128, QsvEncPath = encoderPath,
-                AiUpscale = new() { Model = aiUpscale ? AiUpscaleModel.RealEsrganGeneral : AiUpscaleModel.Off, Strength = .5 },
+                OutputWidth = 160, OutputHeight = 128, QsvEncPath = encoderPath,
                 QtgmcPreset = "Fast", SourceMatch = 0, EnableFineSharp = false
             };
             using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(90));
@@ -88,7 +87,7 @@ internal static class TimelineOverlapChecks
             if (!updates.Any(value => value.Status.StartsWith("Video 1/1")) ||
                 updates.Any(value => value.Status.StartsWith("Video 2/")))
                 throw new Exception("A1 starts/ends must not render the unchanged V1 clip multiple times.");
-            if (!updates.Any(value => value.Status.Contains(aiUpscale ? "AI upscale + render" : deinterlace ? "QTGMC + render" : "Render") && value.Detail.Contains("frames")) ||
+            if (!updates.Any(value => value.Status.Contains(deinterlace ? "QTGMC + render" : "Render") && value.Detail.Contains("frames")) ||
                 !updates.Any(value => value.Status.Contains(Hqdn3dService.Name(video.Denoise)) && value.Detail.Contains("frames")) ||
                 !updates.Any(value => value.Status.Contains("audio") && value.Detail.Contains("%")) ||
                 !updates.Any(value => value.Status.Contains("Joining") && value.Detail.Contains("%")))
@@ -130,20 +129,6 @@ internal static class TimelineOverlapChecks
                 "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1");
             var pixel = (settings.OutputHeight / 2 * settings.OutputWidth + settings.OutputWidth / 2) * 3;
             var expectedRgb = desaturate ? new byte[] { 98, 98, 98 } : new byte[] { 89, 89, 217 };
-            if (aiUpscale)
-            {
-                // AI can change the image, including clipping this saturated blue fixture
-                // to RGB gamut. Export must match the same processed screenshot pipeline.
-                settings.Brightness = video.Brightness;
-                settings.Contrast = video.Contrast;
-                settings.Saturation = video.Saturation;
-                settings.Denoise = video.Denoise;
-                var still = Path.Combine(directory, "reference.png");
-                await new ExportService().RenderStillAsync(video.Media, .8, settings, still, cancellation.Token);
-                var reference = await RunAsync("ffmpeg", "-v", "error", "-i", still,
-                    "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1");
-                expectedRgb = reference.AsSpan(pixel, 3).ToArray();
-            }
             if (Enumerable.Range(0, 3).Any(channel => Math.Abs(rgb[pixel + channel] - expectedRgb[channel]) > 10))
                 throw new Exception($"Export must keep the V1 image and match its preview brightness/contrast (expected RGB 89,89,217; actual {rgb[pixel]},{rgb[pixel + 1]},{rgb[pixel + 2]}).");
             async Task<double> AudioLevel(string start)
@@ -175,7 +160,6 @@ internal static class TimelineOverlapChecks
             if (audioDenoise && await AudioLevel("0.8") < .065)
                 throw new Exception("Audio denoise lost the selected A1 clip's +3dB gain or damaged the clean tone.");
             if (audioCache is not null) File.Delete(audioCache);
-            if (aiUpscale) Console.WriteLine("PASS: actual GPU AI upscale + cropped timeline test export: model/strength survive settings cloning, A1 timing, image size, FPS and duration preserved.");
             Console.WriteLine($"PASS: actual VapourSynth + FFmpeg 10-bit 4:2:2 {Hqdn3dService.Name(video.Denoise)} overlap export (CPU encoding adapter): one V1 render across A1 boundaries, {expectedDuration}s duration, matching processed image, A1 tone, and silence outside the audio clip.");
         }
         finally { Directory.Delete(directory, recursive: true); }

@@ -922,13 +922,6 @@ public partial class MainWindow : Window
 
     private void ApplyExportSettings(ExportSettings settings)
     {
-        _loadingAiUpscale = true;
-        AiUpscaleModelCombo.SelectedIndex = settings.AiUpscale.Model == AiUpscaleModel.RealEsrganGeneral ? 1 : 0;
-        AiUpscaleBackendCombo.SelectedIndex = (int)settings.AiUpscale.Backend is >= 0 and <= 2 ? (int)settings.AiUpscale.Backend : 0;
-        AiUpscaleStrengthSlider.Value = double.IsFinite(settings.AiUpscale.Strength) ? Math.Clamp(settings.AiUpscale.Strength * 100, 0, 100) : 50;
-        AiUpscaleGpuInput.Value = Math.Clamp(settings.AiUpscale.DeviceIndex, 0, 15);
-        _loadingAiUpscale = false;
-        UpdateAiUpscaleControls();
         DeinterlaceToggle.IsChecked = settings.EnableDeinterlace;
         ExportWatermarkToggle.IsChecked = settings.EnableWatermark;
         for (var index = 0; index < PresetCombo.ItemCount; index++)
@@ -1014,7 +1007,13 @@ public partial class MainWindow : Window
 
     private async void ExportButton_OnClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => await ExportVideoAsync(false);
 
-    private async void ExportAiTest_OnClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => await ExportVideoAsync(true);
+    private void UpdateExportTestButton()
+    {
+        if (ExportTestButton is not null)
+            ExportTestButton.IsEnabled = !_editorBusy && _clips.Count > 0 && _exportCancellation is null;
+    }
+
+    private async void ExportTest_OnClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => await ExportVideoAsync(true);
 
     private async Task ExportVideoAsync(bool test)
     {
@@ -2022,7 +2021,7 @@ public partial class MainWindow : Window
 
     private void RebuildTimeline()
     {
-        UpdateAiUpscaleControls();
+        UpdateExportTestButton();
         var selectedClip = SelectedClip;
         _clips.Sort((left, right) => left.TimelineStart.CompareTo(right.TimelineStart));
         if (selectedClip is not null) _selectedClipIndex = _clips.IndexOf(selectedClip);
@@ -2065,13 +2064,6 @@ public partial class MainWindow : Window
             QtgmcGpuDeviceIndex = DecimalToInt(QtgmcGpuDeviceInput.Value, 0),
             OutputWidth = MakeEven(DecimalToInt(WidthInput.Value, 1440)),
             OutputHeight = MakeEven(DecimalToInt(HeightInput.Value, 1080)),
-            AiUpscale = new AiUpscaleSettings
-            {
-                Model = AiUpscaleModelCombo.SelectedIndex == 1 ? AiUpscaleModel.RealEsrganGeneral : AiUpscaleModel.Off,
-                Backend = (AiUpscaleBackend)Math.Clamp(AiUpscaleBackendCombo.SelectedIndex, 0, 2),
-                Strength = AiUpscaleStrengthSlider.Value / 100,
-                DeviceIndex = DecimalToInt(AiUpscaleGpuInput.Value, 0)
-            },
             EnableFineSharp = FineSharpToggle.IsChecked == true,
             FineSharpStrength = DecimalToDouble(FineSharpInput.Value, 2.5),
             FineSharpEqualization = DecimalToDouble(FineSharpCstrInput.Value, 1),
@@ -2140,7 +2132,7 @@ public partial class MainWindow : Window
         LiveCaptureButton.IsEnabled = !busy;
         if (busy) ExportButton.IsEnabled = false;
         else ExportButton.IsEnabled = _clips.Count > 0 && _exportCancellation is null;
-        UpdateAiUpscaleControls();
+        UpdateExportTestButton();
         if (!string.IsNullOrWhiteSpace(status)) ExportStatusText.Text = status;
     }
 
@@ -2152,7 +2144,7 @@ public partial class MainWindow : Window
         OpenButton.IsEnabled = !exporting;
         LiveCaptureButton.IsEnabled = !exporting;
         ExportButton.IsEnabled = !exporting && _media is not null;
-        UpdateAiUpscaleControls();
+        UpdateExportTestButton();
         CancelExportButton.IsVisible = exporting;
         if (exporting) ExportProgressBar.Value = 0;
     }

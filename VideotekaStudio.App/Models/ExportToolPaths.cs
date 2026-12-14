@@ -10,10 +10,6 @@ public static class ExportToolPaths
     public static string QsvEnc => Path.Combine(ToolsDirectory.Value, "qsvencc", "usr", "bin", "qsvencc");
     public static string Plugins => Path.Combine(ToolsDirectory.Value, "vapoursynth", "plugins");
     public static string PythonModules => Path.Combine(ToolsDirectory.Value, "python");
-    public static string AiPlugin => Path.Combine(ToolsDirectory.Value, "ai-upscale", "runtime", "vapoursynth", "plugins", "libvsncnn.so");
-    public static string AiModel => Path.Combine(ToolsDirectory.Value, "ai-upscale", "models", "realesr-general-x4v3.onnx");
-    public static string AiOpenVinoPlugin => Path.Combine(ToolsDirectory.Value, "ai-upscale", "openvino", "vapoursynth", "plugins", "ov", "libvsov.so");
-    public static string AiOpenVinoCache => Path.Combine(ToolsDirectory.Value, "cache", "ai-openvino");
     public static string QtgmcGpuPlugin => Path.Combine(ToolsDirectory.Value, "qtgmc-gpu", "vapoursynth", "plugins", "nnedi3vk", "nnedi3vk.so");
     public static string AudioCache => Path.Combine(ToolsDirectory.Value, "cache", "audio-denoise");
     public static string FrameCache => Path.Combine(ToolsDirectory.Value, "cache", "processed-stills");

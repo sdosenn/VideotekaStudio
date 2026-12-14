@@ -416,43 +416,15 @@
                   <StackPanel><TextBlock Text="Width" Foreground="#858B96" FontSize="11" /><NumericUpDown x:Name="WidthInput" Minimum="16" Maximum="7680" Value="1440" ValueChanged="OutputSizeInput_OnValueChanged" /></StackPanel>
                   <StackPanel Grid.Column="2"><TextBlock Text="Height" Foreground="#858B96" FontSize="11" /><NumericUpDown x:Name="HeightInput" Minimum="16" Maximum="4320" Value="1080" ValueChanged="OutputSizeInput_OnValueChanged" /></StackPanel>
                 </Grid>
-                <Border Height="1" Background="#2A2D33" />
-
-                <TextBlock Text="AI UPSCALE" Classes="section" />
-                <ComboBox x:Name="AiUpscaleModelCombo" SelectedIndex="0" HorizontalAlignment="Stretch"
-                          SelectionChanged="AiUpscaleModel_OnChanged">
-                  <ComboBoxItem Content="Off · Spline36" />
-                  <ComboBoxItem Content="Real-ESRGAN · General" />
-                </ComboBox>
-                <StackPanel x:Name="AiUpscaleOptions" Spacing="7" IsEnabled="False">
-                  <ComboBox x:Name="AiUpscaleBackendCombo" SelectedIndex="0" HorizontalAlignment="Stretch"
-                            SelectionChanged="AiUpscaleBackend_OnChanged">
-                    <ComboBoxItem Content="Auto · Intel OpenVINO / Vulkan" />
-                    <ComboBoxItem Content="Intel GPU · OpenVINO" />
-                    <ComboBoxItem Content="Vulkan · NCNN compatibility" />
-                  </ComboBox>
-                  <TextBlock x:Name="AiUpscaleRuntimeText" Foreground="#858B96" FontSize="11" TextWrapping="Wrap" />
-                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="AI strength" /><TextBlock x:Name="AiUpscaleStrengthText" Grid.Column="1" Text="50%" /></Grid>
-                  <Slider x:Name="AiUpscaleStrengthSlider" Minimum="0" Maximum="100" Value="50" TickFrequency="1"
-                          ValueChanged="AiUpscaleStrength_OnChanged" />
-                  <Grid ColumnDefinitions="*,100">
-                    <TextBlock Text="GPU index" VerticalAlignment="Center" />
-                    <NumericUpDown x:Name="AiUpscaleGpuInput" Grid.Column="1" Minimum="0" Maximum="15" Value="0" Increment="1"
-                                   ValueChanged="AiUpscaleGpu_OnChanged" />
-                  </Grid>
-                  <TextBlock Text="Auto uses OpenVINO on Intel GPUs. Strength blends the result; lowering it does not reduce AI processing. Export + thumbnails; playback uses the standard preview."
-                             Foreground="#858B96" FontSize="11" TextWrapping="Wrap" />
-                </StackPanel>
-                <Button x:Name="ExportAiTestButton" Content="Export 10s test from playhead" HorizontalAlignment="Stretch"
-                        Click="ExportAiTest_OnClick" />
-                <TextBlock Text="Per-frame AI: check moving faces and text for flicker in the test clip."
-                           Foreground="#858B96" FontSize="11" TextWrapping="Wrap" />
+                <TextBlock Text="Spline36 resize." Foreground="#858B96" FontSize="11" />
+                <Button x:Name="ExportTestButton" Content="Export 10s test from playhead" HorizontalAlignment="Stretch"
+                        Click="ExportTest_OnClick" />
                 <Border Height="1" Background="#2A2D33" />
 
                 <TextBlock Text="SHARPEN" Classes="section" />
                 <ToggleSwitch x:Name="FineSharpToggle" IsChecked="True" Content="FineSharp" />
                 <CheckBox x:Name="FineSharpBeforeUpscaleToggle" Content="Sharpen before upscale (faster)" />
-                <TextBlock Text="Changes sharpening scale. AI upscale always follows sharpening and color corrections."
+                <TextBlock Text="Changes sharpening scale."
                            Foreground="#858B96" FontSize="11" TextWrapping="Wrap" />
                 <Grid ColumnDefinitions="*,120" RowDefinitions="Auto,Auto" RowSpacing="8">
                   <TextBlock Text="Strength" VerticalAlignment="Center" />

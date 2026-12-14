@@ -16,14 +16,13 @@ internal static class ExportOptimizationChecks
             var settings = new ExportSettings { EnableQtgmcGpu = true, QtgmcGpuDeviceIndex = 1, FineSharpBeforeUpscale = true,
                 OutputWidth = 1920, OutputHeight = 1440, QtgmcPreset = "Slow", SourceMatch = 2,
                 VideoCodec = "av1", CqpQuality = 60, EnableWatermark = false, EnableDeinterlace = true,
-                AiUpscale = new() { Model = AiUpscaleModel.RealEsrganGeneral, Strength = .4 },
                 CropLeft = .1, CropWidth = .8, AudioGainDb = 12, Brightness = .1, Denoise = Hqdn3dPreset.RfStrong };
             preferences.Save(settings);
             var loaded = preferences.Load();
             Check(loaded is { EnableQtgmcGpu: true, QtgmcGpuDeviceIndex: 1, FineSharpBeforeUpscale: true,
                 OutputWidth: 1920, OutputHeight: 1440, QtgmcPreset: "Slow", SourceMatch: 2, VideoCodec: "av1", CqpQuality: 60,
-                EnableWatermark: false, EnableDeinterlace: true } && loaded.AiUpscale == settings.AiUpscale,
-                "New-project defaults must retain all export controls, including GPU/model/strength and sharpening order.");
+                EnableWatermark: false, EnableDeinterlace: true },
+                "New-project defaults must retain all export controls, including GPU and sharpening order.");
             Check(loaded.CropLeft == 0 && loaded.CropWidth == 1 && loaded.AudioGainDb == 0 && loaded.Brightness == 0 &&
                 loaded.Denoise == Hqdn3dPreset.Off && settings.CropLeft == .1 && settings.AudioGainDb == 12,
                 "New-project defaults must not mutate the existing project or inherit another clip's crop/gain/effects.");

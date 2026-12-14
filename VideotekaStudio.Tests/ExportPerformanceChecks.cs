@@ -35,7 +35,6 @@ internal static class ExportPerformanceChecks
             var settings = JsonSerializer.Deserialize<ExportSettings>(JsonSerializer.Serialize(project.ExportSettings))!;
             settings.EnableQtgmcGpu = gpu;
             settings.FineSharpBeforeUpscale = sourceSharp;
-            settings.AiUpscale = new();
             settings.Denoise = original.Denoise;
             settings.Brightness = original.Brightness; settings.Contrast = original.Contrast; settings.Saturation = original.Saturation;
             settings.EnableWatermark = false;

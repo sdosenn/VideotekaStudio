@@ -151,7 +151,7 @@ Thumbnail Composer has its own Watermark checkbox, independent of the video expo
 
 Thumbnail images support 10–300% zoom using the mouse wheel or the selected-image Zoom slider. Images smaller than their region are placed on black and remain draggable. Preview and PNG export use the same framing; zoom and position are retained with each screenshot in project/history snapshots. Reset Selected restores centered 100% framing.
 
-AI upscale (optional): choose “Real-ESRGAN · General” in the Upscale inspector, set AI strength (start with 30–50% for VHS) and leave the backend on Auto (Intel GPUs use OpenVINO) with GPU index 0 for a single GPU. The installed General model runs on progressive frames after optional QTGMC, runs after the selected FineSharp/color settings and blends with the standard resize at the target resolution. It is included in video export and processed thumbnails; timeline playback keeps the fast standard preview. “Export 10s test from playhead” exports only the next 10 seconds, clipped at timeline end, with the current settings/audio/watermark and without changing the edit. Progress/ETA and Cancel use the normal export flow. Backend/model/strength/GPU settings persist in version 19 projects, new-project defaults and undo/redo. The model works per frame, so check motion/text for flicker. Install on another Linux x86-64 machine with `python3 tools/install-ai-upscale.py`; dependency provenance and licenses are in `third-party/ai-upscale`. GPU checks: `dotnet run --project VideotekaStudio.Tests -- --ai-upscale-integration`.
+Upscale uses Spline36 to the target size. “Export 10s test from playhead” exports only the next 10 seconds, clipped at timeline end, with the current settings/audio/watermark and without changing the edit. Progress/ETA and Cancel use the normal export flow.
 
 Export performance and defaults (project version 18): export controls are saved
 with each project. Their last values also persist in `export.json` for new projects
@@ -173,8 +173,7 @@ not silently reduce the selected QTGMC preset or SourceMatch level. Install its
 pinned runtime with `python3 tools/install-qtgmc-gpu.py`; see `third-party/qtgmc-gpu`.
 “Sharpen before upscale (faster)” moves FineSharp to source resolution and changes
 the scale of sharpening, so existing projects retain their previous order unless
-you enable it. AI upscale always runs after FineSharp and color corrections,
-with watermark composition/encoding afterwards.
+you enable it. Watermark composition and encoding come afterwards.
 
 GPU benchmark: `dotnet run --project VideotekaStudio.Tests -- --export-performance-integration /path/to/project.vtsp`.
 It renders four seconds of a copied source sample with real QSV AV1, compares
@@ -189,13 +188,3 @@ within 32 pixels of either track edge scrolls continuously, with speed increasin
 toward the edge. Release, capture loss or detaching the timeline stops scrolling.
 Zoom and the existing scroll range, including space past the final clip, are kept.
 
-AI performance on Intel Arc: Auto now uses OpenVINO GPU FP16 instead of NCNN
-Vulkan FP32. It uses the same Real-ESRGAN weights, full SD input resolution and
-output size; lower blend strength still does not skip inference. Compiled models
-are cached between exports. Larger inputs use tiles bounded to 768px. The old
-Vulkan backend remains an explicit compatibility option. Missing/unsupported
-OpenVINO GPU support reports an error rather than silently switching to CPU or
-the old slow path. The inspector, export progress and copied settings name the
-actual backend. See `test-results/ai-performance/README.md` for verified full
-pipeline timings and picture comparison, and `third-party/ai-upscale` for runtime
-provenance/licenses. The existing timeline preview remains unchanged.

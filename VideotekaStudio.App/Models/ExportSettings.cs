@@ -13,7 +13,6 @@ public sealed class ExportSettings
     public int QtgmcGpuDeviceIndex { get; set; }
     public int OutputWidth { get; set; } = 1440;
     public int OutputHeight { get; set; } = 1080;
-    public AiUpscaleSettings AiUpscale { get; set; } = new();
     public bool EnableFineSharp { get; set; } = true;
     public double FineSharpStrength { get; set; } = 2.5;
     public double FineSharpEqualization { get; set; } = 1.0;

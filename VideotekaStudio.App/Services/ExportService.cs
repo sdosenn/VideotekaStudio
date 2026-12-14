@@ -335,11 +335,11 @@ public sealed partial class ExportService
         var crop = cropLeft + cropTop + cropRight + cropBottom > 0
             ? $"clip = core.std.CropRel(clip, left={cropLeft}, right={cropRight}, top={cropTop}, bottom={cropBottom})"
             : string.Empty;
-        var resize = AiUpscaleService.ResizeScript(settings, media.Height > 576);
+        var resize = $"clip = core.resize.Spline36(clip, {settings.OutputWidth}, {settings.OutputHeight})";
         var sharpen = settings.EnableFineSharp
             ? $"clip = finesharp.sharpen(clip, mode=3, sstr={settings.FineSharpStrength.ToString(ci)}, cstr={settings.FineSharpEqualization.ToString(ci)}, xstr=0.0, lstr=1.49, pstr=1.272)"
             : string.Empty;
-        var sharpenFirst = settings.FineSharpBeforeUpscale || settings.AiUpscale.Enabled;
+        var sharpenFirst = settings.FineSharpBeforeUpscale;
         var conform = string.Join("\n", new[]
         {
             framePlan.DeletedFrames.Count > 0
@@ -372,10 +372,9 @@ public sealed partial class ExportService
             {{pad}}
             {{crop}}
             {{(sharpenFirst ? sharpen : string.Empty)}}
-            {{(settings.AiUpscale.Enabled ? VideoColorAdjustment.VapourSynthFilter(settings.Brightness, settings.Contrast, media.Height > 576, settings.Saturation) : string.Empty)}}
             {{resize}}
             {{(!sharpenFirst ? sharpen : string.Empty)}}
-            {{(!settings.AiUpscale.Enabled ? VideoColorAdjustment.VapourSynthFilter(settings.Brightness, settings.Contrast, media.Height > 576, settings.Saturation) : string.Empty)}}
+            {{VideoColorAdjustment.VapourSynthFilter(settings.Brightness, settings.Contrast, media.Height > 576, settings.Saturation)}}
             # Still images retain full chroma/precision until conversion to PNG.
             clip = core.resize.Spline36(clip, format={{(forStill ? "vs.YUV444P16" : "vs.YUV420P8")}}, dither_type="error_diffusion")
             {{(forStill ? string.Empty : IntroEffects.VapourSynthFilter(settings.Intro, settings.IntroDuration, settings.IntroOffset, media.FramesPerSecond * settings.FrameRateMultiplier))}}
@@ -386,7 +385,6 @@ public sealed partial class ExportService
     internal async Task RenderStillAsync(MediaInfo media, double position, ExportSettings settings, string outputPath,
         CancellationToken token, IProgress<ExportProgress>? progress = null)
     {
-        AiUpscaleService.Validate(settings.AiUpscale);
         var directory = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(outputPath))!, ".still-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
@@ -412,7 +410,7 @@ public sealed partial class ExportService
             AddArguments(encodeInfo, "-v", "error", "-y", "-i", "pipe:0", "-frames:v", "1", "-vf",
                 "scale=in_color_matrix=" + (media.Height > 576 ? "bt709" : "bt601") + ",format=rgb24",
                 "-c:v", "png", outputPath);
-            progress?.Report(new ExportProgress(45, "Rendering processed screenshot", (settings.AiUpscale.Enabled ? "AI upscale · " : "") + (settings.EnableDeinterlace ? "QTGMC · " : "") + "crop · resize · FineSharp · color", true));
+            progress?.Report(new ExportProgress(45, "Rendering processed screenshot", (settings.EnableDeinterlace ? "QTGMC · " : "") + "crop · resize · FineSharp · color", true));
             using var vs = Process.Start(vsInfo) ?? throw new InvalidOperationException("Could not start still-image filtering.");
             Process encoder;
             try { encoder = Process.Start(encodeInfo) ?? throw new InvalidOperationException("Could not start PNG encoder."); }
@@ -593,8 +591,7 @@ public sealed partial class ExportService
     }
 
     private static string RenderStage(ExportSettings settings) =>
-        (settings.AiUpscale.Enabled ? $"AI upscale + render · {AiUpscaleService.BackendName(settings.AiUpscale)} GPU {settings.AiUpscale.DeviceIndex}"
-            : settings.EnableDeinterlace ? "QTGMC + render" : "Render") +
+        (settings.EnableDeinterlace ? "QTGMC + render" : "Render") +
         (settings.EnableDeinterlace && settings.EnableQtgmcGpu ? " · Vulkan NNEDI3" : string.Empty);
 
     private static void AddVideoEncoderOptions(ProcessStartInfo info, ExportSettings settings) =>
@@ -607,7 +604,6 @@ public sealed partial class ExportService
 
     private static void Validate(ExportSettings settings)
     {
-        AiUpscaleService.Validate(settings.AiUpscale);
         if (!File.Exists(settings.VspipePath)) throw new FileNotFoundException("vspipe was not found.", settings.VspipePath);
         if (!File.Exists(settings.QsvEncPath)) throw new FileNotFoundException("QSVEncC was not found.", settings.QsvEncPath);
         if (!Directory.Exists(settings.ExtraPluginPath))
@@ -640,7 +636,6 @@ public sealed partial class ExportService
         QtgmcGpuDeviceIndex = source.QtgmcGpuDeviceIndex,
         OutputWidth = source.OutputWidth,
         OutputHeight = source.OutputHeight,
-        AiUpscale = source.AiUpscale,
         EnableFineSharp = source.EnableFineSharp,
         FineSharpStrength = source.FineSharpStrength,
         FineSharpEqualization = source.FineSharpEqualization,
