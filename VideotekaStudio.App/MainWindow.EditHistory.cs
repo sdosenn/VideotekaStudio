@@ -203,6 +203,7 @@ public partial class MainWindow
             restoredWatermark = null;
             _thumbnailDividerPath = project.ThumbnailDividerPath;
             _thumbnailDividerScale = project.ThumbnailDividerScale;
+            _thumbnailSplits = project.ThumbnailSplits;
             _thumbnailWatermarkEnabled = project.ThumbnailWatermarkEnabled;
             _thumbnailWatermarkHeightScale = project.ThumbnailWatermarkHeightScale;
             _thumbnailWatermarkCropLeft = project.ThumbnailWatermarkCropLeft;

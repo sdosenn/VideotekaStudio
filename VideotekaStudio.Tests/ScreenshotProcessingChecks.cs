@@ -106,6 +106,12 @@ internal static class ScreenshotProcessingChecks
             var grayThumbnail = await Rgb(grayOutput);
             Check(Math.Abs(grayThumbnail[middle] - grayThumbnail[middle + 2]) <= 1,
                 "Saturation changes must invalidate the screenshot cache and reach the final thumbnail PNG.");
+            // A split moved to 75%: the first (blue) image now reaches x = 1200, which is past the default middle.
+            var splitOutput = Path.Combine(directory, "split-thumbnail.png");
+            await service.ExportYouTubeAsync([shot, grayShot], splitOutput, null, 1, null, new(), CancellationToken.None, [.75]);
+            var split = await Rgb(splitOutput); var moved = (540 * 1920 + 1200) * 3; var past = (540 * 1920 + 1600) * 3;
+            Check(split[moved + 2] - split[moved] > 60 && Math.Abs(split[past] - split[past + 2]) <= 2,
+                "A moved thumbnail split must move the boundary between the images in the exported PNG.");
             Console.WriteLine("PASS: processed screenshot/YouTube PNG uses shared QTGMC/crop/color/denoise pipeline, retains full chroma, matches graded pixels and reuses cache.");
         }
         finally

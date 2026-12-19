@@ -29,5 +29,13 @@ internal static class ClipSettingsChecks
         Check(tapeAudio is { AudioGainDb: 3, AudioShiftMilliseconds: 40, Brightness: 0 } && music is { AudioGainDb: 0, AudioShiftMilliseconds: 0 },
             "Audio settings go to clips on the same audio track only.");
         Console.WriteLine("PASS: Apply all settings copies every clip setting to the other clips.");
+        // Thumbnail splits: equal by default, moved within the neighbours and edges, reset when the image count changes.
+        Check(ThumbnailLayout.Splits(null, 3) is [var a, var b] && Math.Abs(a - 1 / 3d) < 1e-9 && Math.Abs(b - 2 / 3d) < 1e-9 &&
+              ThumbnailLayout.MoveSplit(null, 3, 0, .9) is [var c, var d] && Math.Abs(c - (2 / 3d - ThumbnailLayout.MinimumGap)) < 1e-9 && d == b &&
+              ThumbnailLayout.MoveSplit([.5], 2, 0, -1) is [ThumbnailLayout.MinimumGap] &&
+              ThumbnailLayout.Splits([.7], 3) is [var e, _] && Math.Abs(e - 1 / 3d) < 1e-9 &&
+              Math.Abs(ThumbnailLayout.DividerCenterX(0, 2, 1920, 1080, [.75]) - 1440) < 1e-9,
+            "Thumbnail splits must move between their neighbours and fall back to equal parts.");
+        Console.WriteLine("PASS: Thumbnail split positions.");
     }
 }

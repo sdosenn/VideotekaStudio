@@ -19,6 +19,7 @@ public partial class ThumbnailComposerWindow : Window
 
     public string DividerPath { get; private set; } = string.Empty;
     public double DividerScale { get; private set; } = 1;
+    public double[]? Splits => Composer.Splits;
     public string WatermarkPath { get; private set; } = string.Empty;
     public ThumbnailWatermarkLayout WatermarkLayout { get; private set; } = new();
     public string? LastExportPath { get; private set; }
@@ -38,8 +39,9 @@ public partial class ThumbnailComposerWindow : Window
 
     public ThumbnailComposerWindow(List<ProjectScreenshot> screenshots,
         ScreenshotService screenshotService, string projectName, string dividerPath, double dividerScale,
-        WatermarkSettings? watermark, ThumbnailWatermarkLayout watermarkLayout) : this()
+        WatermarkSettings? watermark, ThumbnailWatermarkLayout watermarkLayout, double[]? splits = null) : this()
     {
+        Composer.Splits = splits;
         _screenshots = screenshots;
         _screenshotService = screenshotService;
         _projectName = projectName;
@@ -70,6 +72,13 @@ public partial class ThumbnailComposerWindow : Window
         UpdateWatermarkControlLabels();
         LoadDividerImage(DividerPath);
         UpdateSelectedLabel();
+    }
+
+    private void ResetSplitsButton_OnClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        Composer.Splits = null;
+        Composer.InvalidateVisual();
+        ComposerStatusText.Text = "Splits reset to equal parts";
     }
 
     private void MoveImageLeftButton_OnClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
@@ -226,7 +235,7 @@ public partial class ThumbnailComposerWindow : Window
         try
         {
             await _screenshotService.ExportYouTubeAsync(_screenshots, outputPath, DividerPath, DividerScale,
-                WatermarkPath, WatermarkLayout.Clone(), _exportCancellation.Token);
+                WatermarkPath, WatermarkLayout.Clone(), _exportCancellation.Token, Composer.Splits);
             LastExportPath = outputPath;
             ComposerStatusText.Text = $"Exported · {Path.GetFileName(outputPath)}";
         }

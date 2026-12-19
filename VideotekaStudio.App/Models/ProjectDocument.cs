@@ -23,6 +23,9 @@ public sealed class ProjectDocument
     public List<ProjectScreenshot> Screenshots { get; set; } = [];
     public string ThumbnailDividerPath { get; set; } = string.Empty;
     public double ThumbnailDividerScale { get; set; } = 1;
+    // Thumbnail split positions as fractions of the width; null = equal parts.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double[]? ThumbnailSplits { get; set; }
     public bool ThumbnailWatermarkEnabled { get; set; } = true;
     public double ThumbnailWatermarkHeightScale { get; set; } = 1;
     public double ThumbnailWatermarkCropLeft { get; set; }

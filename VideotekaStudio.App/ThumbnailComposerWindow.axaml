@@ -27,7 +27,11 @@
     <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,*,170,Auto,Auto" RowDefinitions="34,34,34,34,34"
           Margin="18,10" ColumnSpacing="8" RowSpacing="5">
       <Button Content="Choose Divider Image" Click="ChooseDividerButton_OnClick" />
-      <Button Grid.Column="1" Content="Clear Divider" Click="ClearDividerButton_OnClick" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <Button Content="Clear Divider" Click="ClearDividerButton_OnClick" />
+        <Button Content="Reset splits" Click="ResetSplitsButton_OnClick"
+                ToolTip.Tip="Drag a split line on the preview to move it left or right. This puts the splits back to equal parts." />
+      </StackPanel>
       <TextBlock x:Name="DividerFileText" Grid.Column="2" Text="No divider image" Foreground="#858B96"
                  TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
       <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">

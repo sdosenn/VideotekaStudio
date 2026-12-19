@@ -68,6 +68,7 @@ public partial class MainWindow : Window
     private bool _screenshotsBusy;
     private string _thumbnailDividerPath = string.Empty;
     private double _thumbnailDividerScale = 1;
+    private double[]? _thumbnailSplits;
     private bool _thumbnailWatermarkEnabled = true;
     private double _thumbnailWatermarkHeightScale = 1;
     private double _thumbnailWatermarkCropLeft;
@@ -635,6 +636,7 @@ public partial class MainWindow : Window
         }).ToList(),
         ThumbnailDividerPath = _thumbnailDividerPath,
         ThumbnailDividerScale = _thumbnailDividerScale,
+        ThumbnailSplits = _thumbnailSplits,
         ThumbnailWatermarkEnabled = _thumbnailWatermarkEnabled,
         ThumbnailWatermarkHeightScale = _thumbnailWatermarkHeightScale,
         ThumbnailWatermarkCropLeft = _thumbnailWatermarkCropLeft,
@@ -757,6 +759,7 @@ public partial class MainWindow : Window
                 missingCount++;
             }
         }
+        _thumbnailSplits = project.ThumbnailSplits;
         if (_thumbnailPreferences is null)
         {
             _thumbnailDividerPath = File.Exists(project.ThumbnailDividerPath)
@@ -839,6 +842,7 @@ public partial class MainWindow : Window
         _watermarkSelected = false;
         _thumbnailDividerPath = string.Empty;
         _thumbnailDividerScale = 1;
+        _thumbnailSplits = null;
         _thumbnailWatermarkEnabled = true;
         _thumbnailWatermarkHeightScale = 1;
         _thumbnailWatermarkCropLeft = 0;
@@ -1371,10 +1375,11 @@ public partial class MainWindow : Window
                 CropTop = _thumbnailWatermarkCropTop,
                 CropBottom = _thumbnailWatermarkCropBottom,
                 VerticalOffset = _thumbnailWatermarkVerticalOffset
-            });
+            }, _thumbnailSplits);
         await composer.ShowDialog(this);
         _thumbnailDividerPath = composer.DividerPath;
         _thumbnailDividerScale = composer.DividerScale;
+        _thumbnailSplits = composer.Splits;
         _thumbnailWatermarkEnabled = composer.WatermarkLayout.Enabled;
         _thumbnailWatermarkHeightScale = composer.WatermarkLayout.HeightScale;
         _thumbnailWatermarkCropLeft = composer.WatermarkLayout.CropLeft;

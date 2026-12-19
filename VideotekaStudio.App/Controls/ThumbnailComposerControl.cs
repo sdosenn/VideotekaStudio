@@ -13,6 +13,8 @@ public sealed class ThumbnailComposerControl : Control
     private Point _pointerStart;
     private double _startOffsetX;
     private double _startOffsetY;
+    private int _draggedSplit = -1;
+    private const double SplitGrabPixels = 10;
 
     public IReadOnlyList<ProjectScreenshot> Screenshots { get; set; } = [];
     public Bitmap? DividerImage { get; set; }
@@ -20,6 +22,9 @@ public sealed class ThumbnailComposerControl : Control
     public Bitmap? BottomWatermarkImage { get; set; }
     public ThumbnailWatermarkLayout BottomWatermarkLayout { get; set; } = new();
     public int SelectedIndex { get; private set; }
+    // Split centres as fractions of the width (ThumbnailLayout.Splits); dragging a split line moves it.
+    public double[]? Splits { get; set; }
+    public event EventHandler? SplitsChanged;
     public event EventHandler<int>? SelectionChanged;
     public event EventHandler? ZoomChanged;
 
@@ -31,6 +36,8 @@ public sealed class ThumbnailComposerControl : Control
         PointerWheelChanged += OnPointerWheelChanged;
         PointerReleased += (_, e) =>
         {
+            if (_draggedSplit >= 0) SplitsChanged?.Invoke(this, EventArgs.Empty);
+            _draggedSplit = -1;
             _dragging = false;
             e.Pointer.Capture(null);
         };
@@ -84,6 +91,11 @@ public sealed class ThumbnailComposerControl : Control
         }
 
         DrawDividerImages(context, canvas);
+        if (DividerImage is null)
+            for (var divider = 0; divider < Screenshots.Count - 1; divider++)
+                context.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#AAFFFFFF")), 2),
+                    new Point(canvas.X + ThumbnailLayout.DividerX(divider, Screenshots.Count, 0, canvas.Width, canvas.Height, Splits), canvas.Top),
+                    new Point(canvas.X + ThumbnailLayout.DividerX(divider, Screenshots.Count, canvas.Height, canvas.Width, canvas.Height, Splits), canvas.Bottom));
         DrawBottomWatermark(context, canvas);
         context.DrawRectangle(new Pen(new SolidColorBrush(Color.Parse("#3B4049")), 1), canvas);
     }
@@ -94,6 +106,12 @@ public sealed class ThumbnailComposerControl : Control
         var canvas = CanvasRect();
         var point = e.GetPosition(this);
         if (!canvas.Contains(point)) return;
+        if (HitTestSplit(point, canvas) is >= 0 and var split)
+        {
+            _draggedSplit = split;
+            e.Pointer.Capture(this);
+            return;
+        }
         SelectImage(HitTestRegion(point, canvas));
         _pointerStart = point;
         _startOffsetX = Screenshots[SelectedIndex].OffsetX;
@@ -105,7 +123,22 @@ public sealed class ThumbnailComposerControl : Control
 
     private void OnPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (!_dragging || SelectedIndex < 0 || SelectedIndex >= Screenshots.Count) return;
+        var canvasNow = CanvasRect();
+        var point = e.GetPosition(this);
+        if (_draggedSplit >= 0)
+        {
+            // The split line is slanted: take its centre position from the pointer's height.
+            var centre = point.X - canvasNow.X - ThumbnailLayout.DividerSlope * (canvasNow.Height / 2 - (point.Y - canvasNow.Y));
+            Splits = ThumbnailLayout.MoveSplit(Splits, Screenshots.Count, _draggedSplit, centre / Math.Max(1, canvasNow.Width));
+            InvalidateVisual();
+            return;
+        }
+        if (!_dragging)
+        {
+            Cursor = new Cursor(HitTestSplit(point, canvasNow) >= 0 ? StandardCursorType.SizeWestEast : StandardCursorType.Hand);
+            return;
+        }
+        if (SelectedIndex < 0 || SelectedIndex >= Screenshots.Count) return;
         var canvas = CanvasRect();
         var screenshot = Screenshots[SelectedIndex];
         if (screenshot.Thumbnail is null) return;
@@ -165,18 +198,28 @@ public sealed class ThumbnailComposerControl : Control
         var localY = (point.Y - canvas.Y) / canvas.Height * 1080;
         var localX = (point.X - canvas.X) / canvas.Width * 1920;
         for (var divider = 0; divider < Screenshots.Count - 1; divider++)
-            if (localX < ThumbnailLayout.DividerX(divider, Screenshots.Count, localY, 1920, 1080)) return divider;
+            if (localX < ThumbnailLayout.DividerX(divider, Screenshots.Count, localY, 1920, 1080, Splits)) return divider;
         return Screenshots.Count - 1;
+    }
+
+    private int HitTestSplit(Point point, Rect canvas)
+    {
+        for (var divider = 0; divider < Screenshots.Count - 1; divider++)
+        {
+            var x = canvas.X + ThumbnailLayout.DividerX(divider, Screenshots.Count, point.Y - canvas.Y, canvas.Width, canvas.Height, Splits);
+            if (Math.Abs(point.X - x) <= SplitGrabPixels) return divider;
+        }
+        return -1;
     }
 
     private Rect ScreenRegionBounds(int index, Rect canvas)
     {
-        var region = ThumbnailLayout.RegionBounds(index, Screenshots.Count, canvas.Width, canvas.Height);
+        var region = ThumbnailLayout.RegionBounds(index, Screenshots.Count, canvas.Width, canvas.Height, Splits);
         return region.Translate(canvas.Position);
     }
 
     private Point[] ScreenPolygon(int index, Rect canvas) =>
-        ThumbnailLayout.RegionPolygon(index, Screenshots.Count, canvas.Width, canvas.Height)
+        ThumbnailLayout.RegionPolygon(index, Screenshots.Count, canvas.Width, canvas.Height, Splits)
             .Select(point => point + canvas.Position)
             .ToArray();
 
@@ -198,7 +241,7 @@ public sealed class ThumbnailComposerControl : Control
         for (var divider = 0; divider < Screenshots.Count - 1; divider++)
         {
             var x = canvas.X + ThumbnailLayout.DividerCenterX(divider, Screenshots.Count,
-                canvas.Width, canvas.Height);
+                canvas.Width, canvas.Height, Splits);
             var center = new Point(x, canvas.Center.Y);
             using (context.PushTransform(Matrix.CreateRotation(angle, center)))
             {

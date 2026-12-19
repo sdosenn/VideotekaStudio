@@ -74,7 +74,7 @@ public sealed class ScreenshotService
 
     public async Task ExportYouTubeAsync(IReadOnlyList<ProjectScreenshot> screenshots, string outputPath,
         string? dividerPath, double dividerScale, string? watermarkPath, ThumbnailWatermarkLayout watermarkLayout,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, IReadOnlyList<double>? splits = null)
     {
         if (screenshots.Count is < 1 or > 3)
             throw new ArgumentOutOfRangeException(nameof(screenshots), "One to three screenshots are required.");
@@ -93,9 +93,10 @@ public sealed class ScreenshotService
         if (hasWatermark) AddArguments(info, "-i", watermarkPath!);
 
         var chains = new List<string>();
+        string Split(int divider) => Format(ThumbnailLayout.DividerCenterX(divider, screenshots.Count, OutputWidth, OutputHeight, splits));
         for (var index = 0; index < screenshots.Count; index++)
         {
-            var bounds = ThumbnailLayout.RegionBounds(index, screenshots.Count, OutputWidth, OutputHeight);
+            var bounds = ThumbnailLayout.RegionBounds(index, screenshots.Count, OutputWidth, OutputHeight, splits);
             var left = Math.Clamp((int)Math.Floor(bounds.Left), 0, OutputWidth - 1);
             var right = Math.Clamp((int)Math.Ceiling(bounds.Right), left + 1, OutputWidth);
             var regionWidth = right - left;
@@ -121,13 +122,13 @@ public sealed class ScreenshotService
         }
         else if (screenshots.Count == 2)
         {
-            chains.Add("[s0][s1]blend=all_expr=if(lt(X\\,W/2-0.25*(Y-H/2))\\,A\\,B)[composite]");
+            chains.Add($"[s0][s1]blend=all_expr=if(lt(X\\,{Split(0)}-0.25*(Y-H/2))\\,A\\,B)[composite]");
             compositeLabel = "composite";
         }
         else
         {
-            chains.Add("[s0][s1]blend=all_expr=if(lt(X\\,W/3-0.25*(Y-H/2))\\,A\\,B)[left]");
-            chains.Add("[left][s2]blend=all_expr=if(lt(X\\,2*W/3-0.25*(Y-H/2))\\,A\\,B)[composite]");
+            chains.Add($"[s0][s1]blend=all_expr=if(lt(X\\,{Split(0)}-0.25*(Y-H/2))\\,A\\,B)[left]");
+            chains.Add($"[left][s2]blend=all_expr=if(lt(X\\,{Split(1)}-0.25*(Y-H/2))\\,A\\,B)[composite]");
             compositeLabel = "composite";
         }
 
@@ -154,18 +155,15 @@ public sealed class ScreenshotService
                        $"format=rgba,rotate={angle}:ow=rotw({angle}):oh=roth({angle}):c=none[divider]");
             if (screenshots.Count == 2)
             {
-                var center = Format(ThumbnailLayout.DividerCenterX(0, screenshots.Count,
-                    OutputWidth, OutputHeight));
+                var center = Split(0);
                 chains.Add($"[{compositeLabel}][divider]overlay=" +
                            $"x={center}-overlay_w/2:y=main_h/2-overlay_h/2:format=auto[assembled]");
             }
             else
             {
                 chains.Add("[divider]split=2[divider0][divider1]");
-                var firstCenter = Format(ThumbnailLayout.DividerCenterX(0, screenshots.Count,
-                    OutputWidth, OutputHeight));
-                var secondCenter = Format(ThumbnailLayout.DividerCenterX(1, screenshots.Count,
-                    OutputWidth, OutputHeight));
+                var firstCenter = Split(0);
+                var secondCenter = Split(1);
                 chains.Add($"[{compositeLabel}][divider0]overlay=" +
                            $"x={firstCenter}-overlay_w/2:y=main_h/2-overlay_h/2:format=auto[divided0]");
                 chains.Add($"[divided0][divider1]overlay=" +
