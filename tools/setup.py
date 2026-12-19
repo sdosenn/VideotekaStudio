@@ -2,6 +2,7 @@
 """Install everything Videoteka Studio needs into .tools (Linux or Windows, x86-64).
 
     python3 tools/setup.py [--gpu auto|intel|nvidia|amd] [--skip-uvr]
+    python3 tools/setup.py --add-encoder intel|nvidia|amd   (only another GPU's encoder)
 
 Steps, all pinned by version and, for direct downloads, SHA-256:
   1. .tools/vs        Python venv with VapourSynth R82 and the plug-ins published as wheels
@@ -382,7 +383,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--gpu', choices=['auto', 'intel', 'nvidia', 'amd'], default='auto')
     parser.add_argument('--skip-uvr', action='store_true', help='leave out UVR Denoise-Debleed (about 1 GB)')
+    parser.add_argument('--add-encoder', choices=['intel', 'nvidia', 'amd'],
+                        help='install only this GPU\'s encoder beside the others; choose it in Preferences')
     args = parser.parse_args()
+    if args.add_encoder:
+        TOOLS.mkdir(exist_ok=True)
+        encoder = install_encoder(args.add_encoder)
+        result = subprocess.run([str(encoder), '--version'], capture_output=True, text=True)
+        print(encoder.name + ':', ((result.stdout or result.stderr).splitlines() or [f'exit {result.returncode}'])[0])
+        print('Choose the GPU in Export › GPU.')
+        return
     if platform.machine().lower() not in ('x86_64', 'amd64') or sys.version_info < (3, 12):
         raise SystemExit('Needs x86-64 and Python 3.12 or newer.')
     gpu = args.gpu

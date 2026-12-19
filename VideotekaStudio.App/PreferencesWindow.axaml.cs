@@ -37,7 +37,10 @@ public partial class PreferencesWindow : Window
     {
         if (VspipeStatus is null || EncoderStatus is null || PluginStatus is null) return;
         Mark(VspipeStatus, File.Exists(VspipePathInput.Text?.Trim()));
-        Mark(EncoderStatus, File.Exists(EncoderPathInput.Text?.Trim()));
+        var encoder = EncoderPathInput.Text?.Trim();
+        Mark(EncoderStatus, File.Exists(encoder));
+        if (EncoderStatus.Text == "Found" && encoder is not null)
+            EncoderStatus.Text = $"Found · {ExportToolPaths.EncoderLabel(ExportToolPaths.VendorOf(encoder))}";
         Mark(PluginStatus, Directory.Exists(PluginPathInput.Text?.Trim()));
     }
 

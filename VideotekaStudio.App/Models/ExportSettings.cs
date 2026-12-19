@@ -11,6 +11,9 @@ public sealed class ExportSettings
     public double QtgmcSharpness { get; set; } = 0.15;
     public bool EnableQtgmcGpu { get; set; }
     public int QtgmcGpuDeviceIndex { get; set; }
+    // The export GPU by name (Export › GPU): encoder, Vulkan interpolation, UVR and live capture use it.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? GpuName { get; set; }
     public int OutputWidth { get; set; } = 1440;
     public int OutputHeight { get; set; } = 1080;
     public bool EnableFineSharp { get; set; } = true;

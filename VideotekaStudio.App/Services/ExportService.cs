@@ -657,6 +657,7 @@ public sealed partial class ExportService
         QtgmcSharpness = source.QtgmcSharpness,
         EnableQtgmcGpu = source.EnableQtgmcGpu,
         QtgmcGpuDeviceIndex = source.QtgmcGpuDeviceIndex,
+        GpuName = source.GpuName,
         OutputWidth = source.OutputWidth,
         OutputHeight = source.OutputHeight,
         EnableFineSharp = source.EnableFineSharp,

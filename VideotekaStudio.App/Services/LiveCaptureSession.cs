@@ -74,7 +74,7 @@ public sealed class LiveCaptureSession : IAsyncDisposable
         var (width, height) = PreviewSize(mode);
         Add(info, "-hide_banner", "-loglevel", "error", "-y");
         // Linux: VAAPI on the Intel or AMD render device; NVIDIA has no VAAPI encoder and uses NVENC.
-        var vendor = ExportToolPaths.VendorOf(ExportToolPaths.QsvEnc);
+        var vendor = ExportToolPaths.VendorOf(ExportToolPaths.Encoder);
         var vaapi = !OperatingSystem.IsWindows() && vendor != EncoderVendor.Nvidia;
         if (!mode.CopyVideo && vaapi)
         {
@@ -252,7 +252,7 @@ public sealed class LiveCaptureSession : IAsyncDisposable
     {
         get
         {
-            var vendor = ExportToolPaths.VendorOf(ExportToolPaths.QsvEnc);
+            var vendor = ExportToolPaths.VendorOf(ExportToolPaths.Encoder);
             return vendor == EncoderVendor.Nvidia || OperatingSystem.IsWindows()
                 ? $"{ExportToolPaths.EncoderLabel(vendor)} H.264"
                 : $"{(vendor == EncoderVendor.Amd ? "AMD" : "Intel")} VAAPI H.264";

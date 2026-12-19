@@ -25,12 +25,17 @@ public static class ExportToolPaths
     public static string Ffmpeg => Local(Path.Combine(ToolsDirectory.Value, "ffmpeg", "bin", Exe("ffmpeg")), "ffmpeg");
     public static string Ffprobe => Local(Path.Combine(ToolsDirectory.Value, "ffmpeg", "bin", Exe("ffprobe")), "ffprobe");
     public static string Ffplay => Local(Path.Combine(ToolsDirectory.Value, "ffmpeg", "bin", Exe("ffplay")), "ffplay");
-    // The first encoder installed: QSVEncC (Intel), NVEncC (NVIDIA) or VCEEncC (AMD).
-    public static string QsvEnc => new[] { ("qsvencc", "QSVEncC64"), ("nvencc", "NVEncC64"), ("vceencc", "VCEEncC64") }
+    // Every encoder tools/setup.py installed (--gpu, --add-encoder): QSVEncC, NVEncC, VCEEncC.
+    public static IReadOnlyList<string> InstalledEncoders => new[] { ("qsvencc", "QSVEncC64"), ("nvencc", "NVEncC64"), ("vceencc", "VCEEncC64") }
         .Select(tool => OperatingSystem.IsWindows()
             ? Path.Combine(ToolsDirectory.Value, tool.Item1, tool.Item2 + ".exe")
             : Path.Combine(ToolsDirectory.Value, tool.Item1, "usr", "bin", tool.Item1))
-        .FirstOrDefault(File.Exists) ?? Path.Combine(ToolsDirectory.Value, "qsvencc", "usr", "bin", "qsvencc");
+        .Where(File.Exists).ToArray();
+    // The first encoder installed: the default until Preferences name another.
+    public static string QsvEnc => InstalledEncoders.FirstOrDefault() ?? Path.Combine(ToolsDirectory.Value, "qsvencc", "usr", "bin", "qsvencc");
+    // The encoder chosen in Preferences, which export and live capture both use.
+    public static string? SelectedEncoder { get; set; }
+    public static string Encoder => SelectedEncoder is { } selected && File.Exists(selected) ? selected : QsvEnc;
     public static EncoderVendor VendorOf(string encoderPath) => Path.GetFileName(encoderPath).ToLowerInvariant() switch
     {
         var name when name.StartsWith("nvenc") => EncoderVendor.Nvidia,

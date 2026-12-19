@@ -388,6 +388,12 @@
           <TabItem Header="Export" FontSize="14">
             <ScrollViewer>
               <StackPanel Margin="8,10,8,14" Spacing="14">
+                <TextBlock Text="GPU" Classes="section" />
+                <ComboBox x:Name="GpuCombo" HorizontalAlignment="Stretch" PlaceholderText="Finding GPUs…"
+                          SelectionChanged="GpuCombo_OnSelectionChanged" />
+                <TextBlock x:Name="GpuStatusText" Text="The encoder, GPU interpolation, UVR and live capture use this GPU."
+                           Foreground="#858B96" FontSize="11" TextWrapping="Wrap" />
+                <Border Height="1" Background="#2A2D33" />
                 <TextBlock Text="DEINTERLACE" Classes="section" />
                 <ToggleSwitch x:Name="DeinterlaceToggle" Content="Enable QTGMC deinterlace" IsChecked="False"
                               IsCheckedChanged="OutputProcessingToggle_OnChanged" />
@@ -407,9 +413,7 @@
 
                 <CheckBox x:Name="QtgmcGpuToggle" Content="GPU interpolation (Vulkan)"
                           IsEnabled="{Binding IsChecked, ElementName=DeinterlaceToggle}" />
-                <NumericUpDown x:Name="QtgmcGpuDeviceInput" Minimum="0" Maximum="15" Value="0"
-                               PlaceholderText="Vulkan GPU index" IsEnabled="{Binding IsChecked, ElementName=QtgmcGpuToggle}" />
-                <TextBlock Text="Moves NNEDI3 interpolation to the GPU; motion analysis stays on CPU."
+                <TextBlock Text="Moves NNEDI3 interpolation to the export GPU; motion analysis stays on CPU."
                            Foreground="#858B96" FontSize="11" TextWrapping="Wrap" />
                 <TextBlock Text="UPSCALE" Classes="section" />
                 <Grid ColumnDefinitions="*,10,*" RowDefinitions="Auto" RowSpacing="8">

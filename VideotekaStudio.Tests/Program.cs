@@ -179,6 +179,26 @@ Check(LiveCaptureSession.GpuRawVideoEncoder(EncoderVendor.Intel).Contains("h264_
       LiveCaptureSession.GpuRawVideoEncoder(EncoderVendor.Amd).Contains("h264_amf"),
     "Raw capture must record with the installed GPU's H.264 encoder.");
 Console.WriteLine("PASS: encoder vendor detection, NVEncC/VCEEncC presets and capture H.264 encoder per GPU.");
+var gpus = GpuService.Parse("""
+    [Vulkan @ 000001d1676e7240] GPU listing:
+    [Vulkan @ 000001d1676e7240]     0: Intel(R) Arc(TM) A750 Graphics (discrete) (0x56a1)
+    [Vulkan @ 000001d1676e7240]     1: Ryzen 5 (integrated) (0x15c8)
+    [Vulkan @ 000001d1676e7240]     2: llvmpipe (LLVM 17.0.6, 256 bits) (cpu) (0x0000)
+    [Vulkan @ 000001d1676e7240]     3: NVIDIA GeForce RTX 4070 (discrete) (0x2786)
+    [Vulkan @ 000001d1676e7240]     4: NVIDIA GeForce RTX 4070 (discrete) (0x2786)
+    [Vulkan @ 000001d1676e7240] Device 0 selected: Intel(R) Arc(TM) A750 Graphics (discrete) (0x56a1)
+    """, id => id switch
+    {
+        0x56a1 => (EncoderVendor.Intel, "Intel(R) Arc(TM) A750 Graphics"),
+        0x15c8 => (EncoderVendor.Amd, "AMD Radeon 740M Graphics"),
+        _ => (null, null)
+    });
+Check(gpus.Select(gpu => $"{gpu.VulkanIndex} {gpu.Name} {gpu.Vendor}").SequenceEqual([
+        "0 Intel(R) Arc(TM) A750 Graphics Intel", "1 AMD Radeon 740M Graphics Amd",
+        "3 NVIDIA GeForce RTX 4070 Nvidia", "4 NVIDIA GeForce RTX 4070 #2 Nvidia"]),
+    "GPUs must keep their Vulkan index, take the system's name, skip CPU renderers and tell identical cards apart: " +
+    string.Join(", ", gpus));
+Console.WriteLine("PASS: export GPU listing by name and Vulkan index.");
 
 if (args.Length == 1 && args[0] == "--capture-discovery")
 {

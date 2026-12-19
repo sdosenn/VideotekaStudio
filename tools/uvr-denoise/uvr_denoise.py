@@ -45,8 +45,30 @@ def istft(spectrum):
     return out[:, N_FFT // 2:N_FFT // 2 + HOP * (frames - 1)].astype(np.float32)
 
 
-def best_backend():
-    """The fastest engine installed: OpenVINO on an Intel GPU, an ONNX Runtime GPU provider, else the CPU."""
+def best_backend(gpu=None):
+    """The fastest engine installed for the export GPU (intel, nvidia, amd; None: any GPU).
+
+    Intel: OpenVINO on the GPU. NVIDIA: ONNX Runtime TensorRT/CUDA. AMD: ONNX Runtime MIGraphX (ROCm), else
+    OpenVINO on the CPU: DirectML runs this model slower than the CPU, even on an Arc A750.
+    Without an engine for that GPU, the CPU, so no other GPU is used."""
+    if gpu is not None:
+        providers = {'intel': [], 'nvidia': ['TensorrtExecutionProvider', 'CUDAExecutionProvider'],
+                     'amd': ['MIGraphXExecutionProvider']}[gpu]
+        try:
+            import openvino as ov
+            if gpu == 'intel' and any(device.startswith('GPU') for device in ov.Core().available_devices):
+                return 'ov:GPU'
+        except ImportError:
+            ov = None
+        try:
+            import onnxruntime as ort
+            for provider in providers:
+                if provider in ort.get_available_providers():
+                    return 'ort:' + provider
+        except ImportError:
+            if ov is None:
+                raise
+        return 'ov:CPU' if ov is not None else 'ort:CPUExecutionProvider'
     try:
         import openvino as ov
         if any(device.startswith('GPU') for device in ov.Core().available_devices):
@@ -192,8 +214,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--root', required=True, help='folder with uvr.onnx and uvr.bands.npz')
     parser.add_argument('--backend', default='auto', help="auto, ov:<device> (OpenVINO) or ort:<provider> (ONNX Runtime)")
+    parser.add_argument('--gpu', choices=['intel', 'nvidia', 'amd'], help='the export GPU, for --backend auto')
     args = parser.parse_args()
-    model = Model(Path(args.root), best_backend() if args.backend == 'auto' else args.backend)
+    model = Model(Path(args.root), best_backend(args.gpu) if args.backend == 'auto' else args.backend)
     print('device', model.name, flush=True, file=sys.stderr)
     stdin, stdout = sys.stdin.buffer, sys.stdout.buffer
     stream = Stream(model, stdout)

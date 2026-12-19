@@ -5,7 +5,7 @@
 2. Converts the network to ONNX once, in a temporary venv with CPU PyTorch (removed afterwards,
    together with the checkpoint unless --keep-checkpoint).
 3. Creates .tools/uvr-denoise/venv with NumPy and the engine for --gpu: OpenVINO for Intel (GPU) and
-   AMD on Linux (CPU), ONNX Runtime with CUDA for NVIDIA, ONNX Runtime DirectML for AMD on Windows.
+   AMD (CPU; DirectML is slower here), ONNX Runtime with CUDA for NVIDIA.
 No system packages are changed.
 """
 import argparse
@@ -39,7 +39,8 @@ EXPORT_PACKAGES = [['torch==2.15.0', '--index-url', 'https://download.pytorch.or
 RUNTIME_PACKAGES = {
     'intel': ['numpy', 'openvino'],
     'nvidia': ['numpy', 'onnxruntime-gpu[cuda,cudnn]'],
-    'amd': ['numpy', 'onnxruntime-directml'] if sys.platform == 'win32' else ['numpy', 'openvino'],
+    # DirectML runs this model slower than OpenVINO on the CPU (measured on a Radeon 740M and an Arc A750).
+    'amd': ['numpy', 'openvino'],
 }[args.gpu]
 # Written into the runtime venv; a venv with another engine (or the old PyTorch XPU one) is rebuilt.
 ENGINE = '2:' + ' '.join(RUNTIME_PACKAGES)

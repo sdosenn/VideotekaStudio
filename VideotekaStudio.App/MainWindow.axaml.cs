@@ -89,7 +89,8 @@ public partial class MainWindow : Window
         _frameSeeks.Failed += exception => Dispatcher.UIThread.Post(() =>
             ExportStatusText.Text = $"Preview error: {exception.Message}");
         InitializeComponent();
-        EncoderSectionText.Text = $"{ExportToolPaths.EncoderLabel(ExportToolPaths.VendorOf(_toolPaths.Encoder)).ToUpperInvariant()} · 8-BIT 4:2:0";
+        ToolPathsChanged();
+        _ = LoadGpusAsync();
         Title = $"Videoteka Studio {App.VersionText}";
         Closed += (_, _) => _audioProfileCancellation?.Cancel();
         _preview.AudioPreparationProgress += value => Dispatcher.UIThread.Post(() =>
@@ -350,10 +351,23 @@ public partial class MainWindow : Window
     private ToolPaths _toolPaths = new(ExportToolPaths.Vspipe, ExportToolPaths.QsvEnc, ExportToolPaths.Plugins);
     private string EncoderFileTag => ExportToolPaths.EncoderFileTag(ExportToolPaths.VendorOf(_toolPaths.Encoder));
 
+    // The encoder in Preferences also drives live capture and the export section's title.
+    private void ToolPathsChanged()
+    {
+        ExportToolPaths.SelectedEncoder = _toolPaths.Encoder;
+        if (EncoderSectionText is not null)
+            EncoderSectionText.Text = $"{ExportToolPaths.EncoderLabel(ExportToolPaths.VendorOf(_toolPaths.Encoder)).ToUpperInvariant()} · 8-BIT 4:2:0";
+    }
+
     private async void PreferencesMenuItem_OnClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if (await new PreferencesWindow(_toolPaths).ShowDialog<ToolPaths?>(this) is not { } paths) return;
         _toolPaths = paths;
+        ToolPathsChanged();
+        // An encoder picked by path in Preferences moves the export GPU to that vendor's.
+        if (GpuCombo.SelectedItem is GpuDevice { Vendor: var vendor } && vendor != ExportToolPaths.VendorOf(paths.Encoder) &&
+            (GpuCombo.ItemsSource as IReadOnlyList<GpuDevice>)?.FirstOrDefault(gpu => gpu.Vendor == ExportToolPaths.VendorOf(paths.Encoder)) is { } match)
+            GpuCombo.SelectedItem = match;
         SaveExportPreferences();
     }
 
@@ -942,7 +956,8 @@ public partial class MainWindow : Window
         SourceMatchInput.Value = settings.SourceMatch;
         QtgmcSharpnessInput.Value = (decimal)settings.QtgmcSharpness;
         QtgmcGpuToggle.IsChecked = settings.EnableQtgmcGpu;
-        QtgmcGpuDeviceInput.Value = Math.Clamp(settings.QtgmcGpuDeviceIndex, 0, 15);
+        _savedGpuName = settings.GpuName;
+        _savedQtgmcGpuIndex = Math.Clamp(settings.QtgmcGpuDeviceIndex, 0, 15);
         WidthInput.Value = settings.OutputWidth;
         HeightInput.Value = settings.OutputHeight;
         FineSharpToggle.IsChecked = settings.EnableFineSharp;
@@ -955,6 +970,8 @@ public partial class MainWindow : Window
             File.Exists(settings.VspipePath) && settings.VspipePath != ExportToolPaths.SystemVspipe ? settings.VspipePath : ExportToolPaths.Vspipe,
             File.Exists(settings.QsvEncPath) ? settings.QsvEncPath : ExportToolPaths.QsvEnc,
             Directory.Exists(settings.ExtraPluginPath) ? settings.ExtraPluginPath : ExportToolPaths.Plugins);
+        ToolPathsChanged();
+        SelectSavedGpu();
     }
 
     private void VideoCodecCombo_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -2068,7 +2085,8 @@ public partial class MainWindow : Window
             SourceMatch = DecimalToInt(SourceMatchInput.Value, 2),
             QtgmcSharpness = DecimalToDouble(QtgmcSharpnessInput.Value, 0.15),
             EnableQtgmcGpu = QtgmcGpuToggle.IsChecked == true,
-            QtgmcGpuDeviceIndex = DecimalToInt(QtgmcGpuDeviceInput.Value, 0),
+            QtgmcGpuDeviceIndex = GpuCombo.SelectedItem is GpuDevice gpu ? gpu.VulkanIndex : _savedQtgmcGpuIndex,
+            GpuName = (GpuCombo.SelectedItem as GpuDevice)?.Name ?? _savedGpuName,
             OutputWidth = MakeEven(DecimalToInt(WidthInput.Value, 1440)),
             OutputHeight = MakeEven(DecimalToInt(HeightInput.Value, 1080)),
             EnableFineSharp = FineSharpToggle.IsChecked == true,

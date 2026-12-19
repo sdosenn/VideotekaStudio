@@ -20,7 +20,7 @@ internal static class ExportSettingsDescription
         text.AppendLine($"Export: {(settings.VideoCodec == "av1" ? "AV1" : "H.265 / HEVC")} · MKV · {settings.OutputWidth} × {settings.OutputHeight} · CQP {settings.EffectiveCqpQuality} · {settings.EncoderQuality}");
         text.AppendLine(settings.EnableDeinterlace
             ? $"Deinterlace: QTGMC {settings.QtgmcPreset} · SourceMatch {settings.SourceMatch} · sharpness {N(settings.QtgmcSharpness)}" +
-                (settings.EnableQtgmcGpu ? $" · Vulkan interpolation GPU {settings.QtgmcGpuDeviceIndex}" : "")
+                (settings.EnableQtgmcGpu ? $" · Vulkan interpolation on {settings.GpuName ?? $"GPU {settings.QtgmcGpuDeviceIndex}"}" : "")
             : "Deinterlace: Off");
         text.AppendLine(settings.EnableFineSharp
             ? $"FineSharp: strength {N(settings.FineSharpStrength)} · equalization {N(settings.FineSharpEqualization)} · " +

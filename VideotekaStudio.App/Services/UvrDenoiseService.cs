@@ -32,6 +32,8 @@ public static class UvrDenoiseService
 
     // Media path and fraction done (0–1) of a running job.
     public static event Action<string, double>? ProgressChanged;
+    // The export GPU's vendor (Export › GPU): the runner picks its engine for that GPU; null lets it choose.
+    public static EncoderVendor? Gpu { get; set; }
 
     // "GPU" or "CPU" for a running job, once the model is loaded.
     public static string? Device(string path) => Devices.TryGetValue(path, out var device) ? device : null;
@@ -94,8 +96,9 @@ public static class UvrDenoiseService
             var temporary = output + ".tmp.wav";
             var decoder = Start(ExportToolPaths.Ffmpeg, false, true, "-v", "error", "-nostdin", "-i", path, "-map", "0:a:0", "-vn",
                 "-ar", "44100", "-ac", "2", "-f", "f32le", "pipe:1");
-            var worker = Start(UvrPython, true, true,
-                ExportToolPaths.UvrDenoiseScript, "--root", ExportToolPaths.UvrDenoise);
+            var worker = Start(UvrPython, true, true, Gpu is { } gpu
+                ? [ExportToolPaths.UvrDenoiseScript, "--root", ExportToolPaths.UvrDenoise, "--gpu", GpuService.SetupName(gpu)]
+                : [ExportToolPaths.UvrDenoiseScript, "--root", ExportToolPaths.UvrDenoise]);
             // 44.1 kHz model output back to the 48 kHz the rest of the audio pipeline uses.
             var encoder = Start(ExportToolPaths.Ffmpeg, true, false, "-v", "error", "-y", "-f", "f32le", "-ar", "44100", "-ac", "2", "-i", "pipe:0",
                 "-af", "aresample=48000:resampler=soxr", "-c:a", "pcm_f32le", "-rf64", "auto", temporary);
