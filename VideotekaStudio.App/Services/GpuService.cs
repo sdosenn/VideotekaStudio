@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using VideotekaStudio.App.Models;
 
@@ -12,59 +13,125 @@ public sealed record GpuDevice(int VulkanIndex, string Name, EncoderVendor? Vend
 }
 
 // The export GPU: its vendor's encoder, QTGMC's Vulkan interpolation, UVR and live capture's H.264 all use it.
-public static partial class GpuService
+public static class GpuService
 {
     private static Task<IReadOnlyList<GpuDevice>>? _devices;
 
     public static Task<IReadOnlyList<GpuDevice>> ListAsync() => _devices ??= Task.Run(Enumerate);
 
-    private static async Task<IReadOnlyList<GpuDevice>> Enumerate()
+    private static IReadOnlyList<GpuDevice> Enumerate()
     {
         try
         {
-            // FFmpeg's Vulkan device listing uses the same loader and order as NNEDI3 Vulkan.
-            var info = new ProcessStartInfo(ExportToolPaths.Ffmpeg)
-            {
-                RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true
-            };
-            foreach (var argument in new[] { "-hide_banner", "-nostdin", "-v", "verbose", "-init_hw_device", "vulkan",
-                         "-f", "lavfi", "-i", "nullsrc=s=16x16", "-frames:v", "1", "-f", "null", "-" })
-                info.ArgumentList.Add(argument);
-            using var process = Process.Start(info);
-            if (process is null) return [];
-            var log = process.StandardError.ReadToEndAsync();
-            _ = process.StandardOutput.ReadToEndAsync();
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            try { await process.WaitForExitAsync(timeout.Token); }
-            catch (OperationCanceledException) { process.Kill(true); }
-            return Parse(await log, SystemGpu);
+            return Build(VulkanDevices(), SystemGpu);
         }
-        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+        catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException or
+                                          BadImageFormatException or InvalidOperationException)
         {
             Debug.WriteLine($"GPU listing: {exception.Message}");
             return [];
         }
     }
 
-    [GeneratedRegex(@"^\[Vulkan @ [^\]]+\]\s+(\d+): (.+) \((discrete|integrated|virtual|cpu|other)\) \(0x([0-9a-fA-F]+)\)\s*$", RegexOptions.Multiline)]
-    private static partial Regex VulkanDevice();
+    internal readonly record struct VulkanDevice(int Index, string Name, int Type, int VendorId, int DeviceId);
 
-    // ffmpeg -init_hw_device vulkan's "GPU listing" lines; lookup gives the system's vendor and name for a PCI device id.
-    internal static IReadOnlyList<GpuDevice> Parse(string log, Func<int, (EncoderVendor? Vendor, string? Name)> lookup)
+    // lookup gives the system's vendor and name for a PCI device id ("AMD Radeon 740M Graphics" where Vulkan says "Ryzen 5").
+    internal static IReadOnlyList<GpuDevice> Build(IEnumerable<VulkanDevice> vulkan, Func<int, (EncoderVendor? Vendor, string? Name)> lookup)
     {
         var devices = new List<GpuDevice>();
-        foreach (Match match in VulkanDevice().Matches(log))
+        foreach (var device in vulkan)
         {
-            if (match.Groups[3].Value == "cpu") continue;   // llvmpipe, SwiftShader
-            var index = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
-            if (devices.Any(device => device.VulkanIndex == index)) continue;
-            var vulkanName = match.Groups[2].Value.Trim();
-            var (vendor, systemName) = lookup(int.Parse(match.Groups[4].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture));
-            var name = systemName ?? vulkanName;
-            var same = devices.Count(device => device.Name == name || device.Name.StartsWith(name + " #", StringComparison.Ordinal));
-            devices.Add(new GpuDevice(index, same == 0 ? name : $"{name} #{same + 1}", vendor ?? VendorFromName(vulkanName)));
+            if (device.Type == 4) continue;   // VK_PHYSICAL_DEVICE_TYPE_CPU: llvmpipe, SwiftShader
+            var (vendor, systemName) = lookup(device.DeviceId);
+            var name = systemName ?? device.Name;
+            var same = devices.Count(gpu => gpu.Name == name || gpu.Name.StartsWith(name + " #", StringComparison.Ordinal));
+            devices.Add(new GpuDevice(device.Index, same == 0 ? name : $"{name} #{same + 1}",
+                vendor ?? VendorOfPci(device.VendorId) ?? VendorFromName(device.Name)));
         }
         return devices;
+    }
+
+    // The Vulkan loader's physical devices, in the order NNEDI3 Vulkan's device_index counts them.
+    private static List<VulkanDevice> VulkanDevices()
+    {
+        var library = NativeLibrary.Load(OperatingSystem.IsWindows() ? "vulkan-1.dll" : "libvulkan.so.1");
+        try
+        {
+            var create = Function<CreateInstance>(library, "vkCreateInstance");
+            var enumerate = Function<EnumeratePhysicalDevices>(library, "vkEnumeratePhysicalDevices");
+            var properties = Function<GetPhysicalDeviceProperties>(library, "vkGetPhysicalDeviceProperties");
+            var destroy = Function<DestroyInstance>(library, "vkDestroyInstance");
+            var application = Marshal.StringToHGlobalAnsi("Videoteka Studio");
+            var applicationInfo = Marshal.AllocHGlobal(Marshal.SizeOf<ApplicationInfo>());
+            var buffer = Marshal.AllocHGlobal(4096);   // VkPhysicalDeviceProperties is about 820 bytes
+            try
+            {
+                Marshal.StructureToPtr(new ApplicationInfo { Name = application, ApiVersion = 1 << 22 }, applicationInfo, false);
+                var info = new InstanceCreateInfo { Type = 1, ApplicationInfo = applicationInfo };
+                if (create(ref info, IntPtr.Zero, out var instance) != 0)
+                    throw new InvalidOperationException("vkCreateInstance failed");
+                try
+                {
+                    uint count = 0;
+                    if (enumerate(instance, ref count, null) != 0 || count == 0) return [];
+                    var handles = new IntPtr[count];
+                    if (enumerate(instance, ref count, handles) < 0) return [];
+                    var devices = new List<VulkanDevice>();
+                    for (var index = 0; index < count; index++)
+                    {
+                        properties(handles[index], buffer);
+                        devices.Add(new VulkanDevice(index, Marshal.PtrToStringUTF8(buffer + 20) ?? $"GPU {index}",
+                            Marshal.ReadInt32(buffer, 16), Marshal.ReadInt32(buffer, 8), Marshal.ReadInt32(buffer, 12)));
+                    }
+                    return devices;
+                }
+                finally
+                {
+                    destroy(instance, IntPtr.Zero);
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+                Marshal.FreeHGlobal(applicationInfo);
+                Marshal.FreeHGlobal(application);
+            }
+        }
+        finally
+        {
+            NativeLibrary.Free(library);
+        }
+    }
+
+    private static T Function<T>(IntPtr library, string name) where T : Delegate =>
+        Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(library, name));
+
+    private delegate int CreateInstance(ref InstanceCreateInfo info, IntPtr allocator, out IntPtr instance);
+    private delegate int EnumeratePhysicalDevices(IntPtr instance, ref uint count, IntPtr[]? devices);
+    private delegate void GetPhysicalDeviceProperties(IntPtr device, IntPtr properties);
+    private delegate void DestroyInstance(IntPtr instance, IntPtr allocator);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ApplicationInfo
+    {
+        public int Type;   // VK_STRUCTURE_TYPE_APPLICATION_INFO
+        public IntPtr Next, Name;
+        public uint Version;
+        public IntPtr EngineName;
+        public uint EngineVersion, ApiVersion;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct InstanceCreateInfo
+    {
+        public int Type;   // VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO
+        public IntPtr Next;
+        public uint Flags;
+        public IntPtr ApplicationInfo;
+        public uint LayerCount;
+        public IntPtr Layers;
+        public uint ExtensionCount;
+        public IntPtr Extensions;
     }
 
     internal static EncoderVendor? VendorOfPci(int vendorId) => vendorId switch

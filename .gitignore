@@ -3,3 +3,5 @@
 **/obj/
 test-results/
 __pycache__/
+.tools-portable/
+dist/

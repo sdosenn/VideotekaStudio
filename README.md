@@ -76,6 +76,14 @@ python3 tools/setup.py
 
 It detects the GPU (`--gpu intel|nvidia|amd` to override) and installs VapourSynth R82 with its plug-ins in a venv (`.tools/vs`), fmtconv/RemoveGrain/EEDI3m, mvsfunc and FineSharp, NNEDI3 Vulkan for GPU QTGMC, the matching encoder (QSVEncC, NVEncC or VCEEncC), the thread-safe DFTTest when g++ and FFTW are present (Linux), and UVR Denoise-Debleed (`--skip-uvr` to leave it out), then checks that everything loads. Tested on Linux with an Intel Arc; the Windows, NVIDIA and AMD paths are written but not yet tried.
 
+## Releases
+
+Pushing a tag such as `v1.1.0` runs `.github/workflows/release.yml`: on Windows and Linux it installs portable tools (`python tools/setup.py --portable`), runs the regression tests, packages the self-contained app with `tools/package-release.py` and publishes `VideotekaStudio-<version>-windows-x64.zip` and `-linux-x64.tar.gz` as a GitHub release. Users unpack the archive anywhere and run `VideotekaStudio.App`; no .NET, Python or setup is needed. The archive contains VapourSynth with its plug-ins in a standalone Python, FFmpeg, NNEDI3 Vulkan, the thread-safe DFTTest and all three encoders (choose the GPU in Export › GPU); UVR Denoise-Debleed is not included. Caches go to the user's data folder. To build one locally: `python tools/setup.py --portable --tools-dir .tools-portable`, then `python tools/package-release.py --version 1.1.0` (output in `dist/`).
+
+## License
+
+GPL-3.0 (`LICENSE`). Bundled tools keep their own licenses: `third-party/` and `tools/licenses` in a release.
+
 ## Running the application
 
 ```bash

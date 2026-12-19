@@ -18,10 +18,17 @@ public static class ExportToolPaths
     private static string Exe(string name) => OperatingSystem.IsWindows() ? name + ".exe" : name;
     private static string VenvBin => Path.Combine(ToolsDirectory.Value, "vs", OperatingSystem.IsWindows() ? "Scripts" : "bin");
     private static string Local(string path, string fallback) => File.Exists(path) ? path : fallback;
+    // The real vspipe inside the vapoursynth package; venv/bin/vspipe is a pip launcher with an absolute path.
+    private static string LinuxVspipe => VenvPlugins is { Length: > 0 } plugins
+        ? Local(Path.Combine(Path.GetDirectoryName(plugins)!, "vspipe"), Local(Path.Combine(VenvBin, "vspipe"), SystemVspipe))
+        : Local(Path.Combine(VenvBin, "vspipe"), SystemVspipe);
 
-    public static string Vspipe => OperatingSystem.IsWindows() ? WindowsVspipe : Local(Path.Combine(VenvBin, "vspipe"), SystemVspipe);
-    // Python with the vapoursynth module (noise profile measurement).
-    public static string Python => Local(Path.Combine(VenvBin, Exe("python")), OperatingSystem.IsWindows() ? "python" : "python3");
+    public static string Vspipe => OperatingSystem.IsWindows() ? WindowsVspipe : LinuxVspipe;
+    // Python with the vapoursynth module (noise profile measurement): the venv's, or the standalone Python
+    // of a release (tools/setup.py --portable).
+    public static string Python => OperatingSystem.IsWindows()
+        ? Local(Path.Combine(VenvBin, "python.exe"), Local(Path.Combine(ToolsDirectory.Value, "vs", "python.exe"), "python"))
+        : Local(Path.Combine(VenvBin, "python"), Local(Path.Combine(VenvBin, "python3"), "python3"));
     public static string Ffmpeg => Local(Path.Combine(ToolsDirectory.Value, "ffmpeg", "bin", Exe("ffmpeg")), "ffmpeg");
     public static string Ffprobe => Local(Path.Combine(ToolsDirectory.Value, "ffmpeg", "bin", Exe("ffprobe")), "ffprobe");
     public static string Ffplay => Local(Path.Combine(ToolsDirectory.Value, "ffmpeg", "bin", Exe("ffplay")), "ffplay");
@@ -65,14 +72,41 @@ public static class ExportToolPaths
     public static string PythonModules => Path.Combine(ToolsDirectory.Value, "python");
     public static string QtgmcGpuPlugin => Path.Combine(ToolsDirectory.Value, "qtgmc-gpu", "vapoursynth", "plugins", "nnedi3vk",
         OperatingSystem.IsWindows() ? "nnedi3vk.dll" : "nnedi3vk.so");
-    public static string AudioCache => Path.Combine(ToolsDirectory.Value, "cache", "audio-denoise");
-    public static string FrameCache => Path.Combine(ToolsDirectory.Value, "cache", "processed-stills");
+    // A release keeps its caches in the user's data folder: the app folder may not be writable.
+    private static string CacheRoot => IsBundled ? Path.Combine(AppDataPaths.LocalData, "cache") : Path.Combine(ToolsDirectory.Value, "cache");
+    public static string AudioCache => Path.Combine(CacheRoot, "audio-denoise");
+    public static string FrameCache => Path.Combine(CacheRoot, "processed-stills");
     public static string UvrDenoise => Path.Combine(ToolsDirectory.Value, "uvr-denoise");
-    public static string NoiseProfileCache => Path.Combine(ToolsDirectory.Value, "cache", "noise-profile");
+    public static string NoiseProfileCache => Path.Combine(CacheRoot, "noise-profile");
     public static string UvrDenoiseScript => Path.Combine(Path.GetDirectoryName(ToolsDirectory.Value)!, "tools", "uvr-denoise", "uvr_denoise.py");
+
+    // A release (tools/package-release.py): the tools folder beside the executable.
+    private static string BundledTools => Path.Combine(AppContext.BaseDirectory, "tools");
+    public static bool IsBundled => Directory.Exists(Path.Combine(BundledTools, "vs"));
+
+    // On Linux vspipe finds Python through the user's vapoursynth.toml, keyed by this vsscript's path:
+    // register the release's Python wherever it was unpacked (Windows finds it beside Lib by itself).
+    public static void RegisterBundledPython()
+    {
+        if (!IsBundled || OperatingSystem.IsWindows() || !File.Exists(Python))
+            return;
+        try
+        {
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Python, "-m vapoursynth config")
+            {
+                UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true
+            });
+            process?.WaitForExit(15000);
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+        }
+    }
 
     private static string FindToolsDirectory()
     {
+        if (IsBundled)
+            return BundledTools;
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
             if (File.Exists(Path.Combine(directory.FullName, "VideotekaStudio.slnx")))

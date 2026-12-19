@@ -6,7 +6,11 @@ namespace VideotekaStudio.App;
 internal static class Program
 {
     [STAThread]
-    public static void Main(string[] args) => BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    public static void Main(string[] args)
+    {
+        _ = Task.Run(Models.ExportToolPaths.RegisterBundledPython);
+        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
 
     public static AppBuilder BuildAvaloniaApp() => AppBuilder
         .Configure<App>()

@@ -1,0 +1,62 @@
+# A tag like v1.1.0 builds Windows and Linux archives and publishes them as a GitHub release.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+          - os: ubuntu-22.04   # the oldest glibc the archive then runs on
+    runs-on: ${{ matrix.os }}
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0-test' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Build dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y g++ pkg-config libfftw3-dev
+      - name: Portable tools
+        run: python tools/setup.py --portable   # into .tools, where the tests look too
+      - name: Regression tests
+        run: dotnet run --project VideotekaStudio.Tests
+      - name: Package
+        run: python tools/package-release.py --version "${{ env.VERSION }}" --tools-dir .tools
+        shell: bash
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ${{ runner.os }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+          compression-level: 0
+
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --title "${{ github.ref_name }}" --generate-notes

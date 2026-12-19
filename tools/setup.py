@@ -3,6 +3,7 @@
 
     python3 tools/setup.py [--gpu auto|intel|nvidia|amd] [--skip-uvr]
     python3 tools/setup.py --add-encoder intel|nvidia|amd   (only another GPU's encoder)
+    python3 tools/setup.py --portable   (release build: tools/package-release.py)
 
 Steps, all pinned by version and, for direct downloads, SHA-256:
   1. .tools/vs        Python venv with VapourSynth R82 and the plug-ins published as wheels
@@ -14,12 +15,15 @@ Steps, all pinned by version and, for direct downloads, SHA-256:
   7. UVR Denoise-Debleed (tools/install-uvr-denoise.py), engine chosen for the GPU
   8. a check that every component loads
 Re-running replaces the components; caches and UVR's converted model are kept.
+--portable makes .tools movable to another computer: a standalone Python instead of the venv, all three
+encoders, FFmpeg also on Linux, no UVR.
 No system packages are changed. Needs Python 3.12+ and git; Linux also needs ffmpeg and ffprobe
 (and g++ with FFTW for the thread-safe DFTTest; Windows downloads llvm-mingw for it).
 """
 import argparse
 import hashlib
 import io
+import json
 import os
 import platform
 import shutil
@@ -38,6 +42,15 @@ WINDOWS = sys.platform == 'win32'
 TARGET = 'win64' if WINDOWS else 'linux'
 VENV = TOOLS / 'vs'
 VENV_PYTHON = VENV / ('Scripts/python.exe' if WINDOWS else 'bin/python')
+# --portable: python-build-standalone, which runs from any folder (a venv points at its base Python).
+PORTABLE_PYTHON = {
+    'linux': ('https://github.com/astral-sh/python-build-standalone/releases/download/20261215/'
+              'cpython-3.13.18%2B20261215-x86_64-unknown-linux-gnu-install_only.tar.gz',
+              'f047c0214cc4e037b2189b0d48be9e499bb51d8342fe981d4584b2e1414f9740'),
+    'win64': ('https://github.com/astral-sh/python-build-standalone/releases/download/20261215/'
+              'cpython-3.13.18%2B20261215-x86_64-pc-windows-msvc-install_only.tar.gz',
+              '92289fa6f7d1a60d0f2d16518af4e18061a6a2f9408876ff8b74a7c7e87c212b'),
+}
 PLUGINS = TOOLS / 'vapoursynth' / 'plugins'
 SCRIPTS = TOOLS / 'python'
 
@@ -100,6 +113,12 @@ ENCODERS = {
 # The full build: essentials has no libsoxr, which UVR's 44.1 -> 48 kHz resampling uses.
 FFMPEG_WINDOWS = ('https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-full_build.zip',
                   'f9a83be8f97b8989a223a15e4af234accd0842bacf7c126af5a3aae759785e48')
+# --portable leaves UVR out, so essentials is enough.
+FFMPEG_WINDOWS_ESSENTIALS = ('https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip',
+                             'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd')
+# --portable on Linux: BtbN's static FFmpeg 9.1 (PulseAudio, V4L2, VAAPI, soxr). The asset is rebuilt daily,
+# so it is checked against the SHA-256 GitHub publishes for it.
+FFMPEG_LINUX = ('BtbN/FFmpeg-Builds', 'latest', 'ffmpeg-n9.1-latest-linux64-gpl-9.1.tar.xz')
 # Thread-safe DFTTest on Windows: the source and patch tools/install-dfttest-threadsafe.sh uses on Linux,
 # compiled with llvm-mingw against the FFTW DLLs of the dfttest wheel.
 DFTTEST_SOURCE = ('https://github.com/RyougiKukoc/VapourSynth-DFTTest-api4.git', 'v1.1', 'e11c7ea2564843b531f0ec366a6219b293ae7948')
@@ -199,11 +218,34 @@ def site_packages():
     return next(VENV.glob('Lib/site-packages' if WINDOWS else 'lib/python3*/site-packages'))
 
 
-def install_venv():
-    step('VapourSynth R82 and wheel plug-ins → .tools/vs')
+def github_asset(repo, tag, name):
+    """Download URL and GitHub's SHA-256 of a release asset."""
+    request = urllib.request.Request(f'https://api.github.com/repos/{repo}/releases/tags/{tag}')
+    if os.environ.get('GITHUB_TOKEN'):
+        request.add_header('Authorization', 'Bearer ' + os.environ['GITHUB_TOKEN'])
+    with urllib.request.urlopen(request, timeout=60) as response:
+        asset = next(a for a in json.load(response)['assets'] if a['name'] == name)
+    return asset['browser_download_url'], asset['digest'].removeprefix('sha256:')
+
+
+def install_portable_python():
+    global VENV_PYTHON
+    url, sha256 = PORTABLE_PYTHON[TARGET]
+    with tempfile.TemporaryDirectory() as directory:
+        with tarfile.open(fileobj=io.BytesIO(fetch(url, sha256))) as archive:
+            archive.extractall(directory, filter='data')
+        shutil.move(str(Path(directory) / 'python'), str(VENV))
+    VENV_PYTHON = VENV / ('python.exe' if WINDOWS else 'bin/python3')
+
+
+def install_venv(portable=False):
+    step(('Portable Python 3.13, ' if portable else '') + 'VapourSynth R82 and wheel plug-ins → .tools/vs')
     if VENV.exists():
         shutil.rmtree(VENV)
-    subprocess.check_call([sys.executable, '-m', 'venv', str(VENV)])
+    if portable:
+        install_portable_python()
+    else:
+        subprocess.check_call([sys.executable, '-m', 'venv', str(VENV)])
     pip = [str(VENV_PYTHON), '-m', 'pip', 'install', '--disable-pip-version-check', '--quiet']
     subprocess.check_call(pip + ['--upgrade', 'pip'])
     subprocess.check_call(pip + WHEELS)
@@ -212,8 +254,10 @@ def install_venv():
         wheel = Path(directory) / url.rsplit('/', 1)[1]
         wheel.write_bytes(fetch(url, sha256))
         subprocess.check_call(pip + [str(wheel)])
-    # Registers this venv's Python for vspipe (an entry in the user's vapoursynth.toml).
-    subprocess.check_call([str(VENV_PYTHON), '-m', 'vapoursynth', 'config'])
+    # Registers this Python for vspipe (an entry in the user's vapoursynth.toml). Windows finds the portable
+    # Python by itself (python.exe beside Lib); on Linux the app registers it again where it is unpacked.
+    if not (portable and WINDOWS):
+        subprocess.check_call([str(VENV_PYTHON), '-m', 'vapoursynth', 'config'])
     site.addsitedir(str(site_packages()))   # py7zr for the Windows archives below
 
 
@@ -268,16 +312,27 @@ def install_encoder(gpu):
     return root / executable
 
 
-def install_ffmpeg():
+def install_ffmpeg(portable=False):
+    root = TOOLS / 'ffmpeg'
+    if not WINDOWS and portable:
+        step('FFmpeg 9.1 (static) → .tools/ffmpeg')
+        url, sha256 = github_asset(*FFMPEG_LINUX)
+        if root.exists():
+            shutil.rmtree(root)
+        with tarfile.open(fileobj=io.BytesIO(fetch(url, sha256)), mode='r:xz') as archive:
+            for member in archive.getmembers():
+                parts = Path(safe(member.name)).parts
+                if member.isfile() and len(parts) >= 2 and (parts[1] == 'bin' or parts[-1] == 'LICENSE.txt'):
+                    write(root / Path(*parts[1:]), archive.extractfile(member).read(), executable=parts[1] == 'bin')
+        return str(root / 'bin' / 'ffmpeg')
     if not WINDOWS:
         for tool in ('ffmpeg', 'ffprobe'):
             if not shutil.which(tool):
                 raise RuntimeError(f'{tool} not found: install FFmpeg with your package manager.')
         return 'ffmpeg'
     step('FFmpeg 9.1 → .tools/ffmpeg')
-    url, sha256 = FFMPEG_WINDOWS
+    url, sha256 = FFMPEG_WINDOWS_ESSENTIALS if portable else FFMPEG_WINDOWS
     contents = archive_files(fetch(url, sha256), url)
-    root = TOOLS / 'ffmpeg'
     if root.exists():
         shutil.rmtree(root)
     for name, data in contents.items():
@@ -338,19 +393,23 @@ def build_threadsafe_dfttest_windows():
     print('  installed patched DFTTest (stax_dfttest namespace, GPL-3.0). RF Strong can now use multiple workers.')
 
 
-def build_threadsafe_dfttest():
+def build_threadsafe_dfttest(portable=False):
     if WINDOWS:
         build_threadsafe_dfttest_windows()
         return
     if not shutil.which(os.environ.get('CXX', 'g++')) or subprocess.run(['pkg-config', '--exists', 'fftw3f']).returncode != 0:
+        if portable:
+            raise RuntimeError('--portable needs g++ and FFTW (fftw3f) for the thread-safe DFTTest.')
         print('  skipped: needs g++ and FFTW (fftw3f). RF Strong and the noise profile then use one DFTTest worker.')
         return
     step('Thread-safe DFTTest (built locally)')
     environment = dict(os.environ, VS_INCLUDE=str(site_packages() / 'vapoursynth' / 'include'))
+    if portable:
+        environment['BUNDLE_FFTW'] = '1'   # FFTW beside the plug-in: the other computer may not have it
     subprocess.check_call(['bash', str(PROJECT / 'tools' / 'install-dfttest-threadsafe.sh')], env=environment)
 
 
-def verify(encoder, ffmpeg):
+def verify(encoders, ffmpeg):
     step('Check')
     script = f'''
 import sys, vapoursynth as vs
@@ -367,11 +426,13 @@ print("thread-safe DFTTest:", "OK" if hasattr(core, "stax_dfttest") else "not bu
 '''
     environment = dict(os.environ, VAPOURSYNTH_EXTRA_PLUGIN_PATH=str(PLUGINS))
     subprocess.check_call([str(VENV_PYTHON), '-c', script], env=environment)
-    vspipe = VENV / ('Scripts/vspipe.exe' if WINDOWS else 'bin/vspipe')
+    # The real vspipe, as the app calls it (Scripts/vspipe.exe and bin/vspipe are pip launchers).
+    vspipe = site_packages() / 'vapoursynth' / ('vspipe.exe' if WINDOWS else 'vspipe')
     subprocess.check_call([str(vspipe), '--version'], stdout=subprocess.DEVNULL)
     print('vspipe: OK')
-    result = subprocess.run([str(encoder), '--version'], capture_output=True, text=True)
-    print(encoder.name + ':', (result.stdout or result.stderr).splitlines()[0] if (result.stdout or result.stderr) else f'exit {result.returncode}')
+    for encoder in encoders:
+        result = subprocess.run([str(encoder), '--version'], capture_output=True, text=True)
+        print(encoder.name + ':', ((result.stdout or result.stderr).splitlines() or [f'exit {result.returncode}'])[0])
     print('ffmpeg:', subprocess.run([ffmpeg, '-version'], capture_output=True, text=True).stdout.splitlines()[0])
 
 
@@ -383,9 +444,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--gpu', choices=['auto', 'intel', 'nvidia', 'amd'], default='auto')
     parser.add_argument('--skip-uvr', action='store_true', help='leave out UVR Denoise-Debleed (about 1 GB)')
+    parser.add_argument('--portable', action='store_true',
+                        help='movable .tools for a release: standalone Python, all encoders, FFmpeg, no UVR')
+    parser.add_argument('--tools-dir', type=Path, help='install into this folder instead of .tools')
     parser.add_argument('--add-encoder', choices=['intel', 'nvidia', 'amd'],
                         help='install only this GPU\'s encoder beside the others; choose it in Preferences')
     args = parser.parse_args()
+    if args.tools_dir:
+        global TOOLS, VENV, VENV_PYTHON, PLUGINS, SCRIPTS
+        TOOLS = args.tools_dir.resolve()
+        VENV = TOOLS / 'vs'
+        VENV_PYTHON = VENV / ('Scripts/python.exe' if WINDOWS else 'bin/python')
+        PLUGINS = TOOLS / 'vapoursynth' / 'plugins'
+        SCRIPTS = TOOLS / 'python'
+        os.environ['TOOLS_DIR'] = str(TOOLS)   # tools/install-dfttest-threadsafe.sh
     if args.add_encoder:
         TOOLS.mkdir(exist_ok=True)
         encoder = install_encoder(args.add_encoder)
@@ -395,6 +467,18 @@ def main():
         return
     if platform.machine().lower() not in ('x86_64', 'amd64') or sys.version_info < (3, 12):
         raise SystemExit('Needs x86-64 and Python 3.12 or newer.')
+    if args.portable:
+        TOOLS.mkdir(exist_ok=True)
+        install_venv(portable=True)
+        install_native_plugins()
+        install_scripts()
+        install_qtgmc_gpu()
+        encoders = [install_encoder(vendor) for vendor in ENCODERS]
+        ffmpeg = install_ffmpeg(portable=True)
+        build_threadsafe_dfttest(portable=True)
+        verify(encoders, ffmpeg)
+        print(f'\nDone: portable tools in {TOOLS}')
+        return
     gpu = args.gpu
     if gpu == 'auto':
         gpu, found = detect_gpu()
@@ -412,7 +496,7 @@ def main():
     if not args.skip_uvr:
         step('UVR Denoise-Debleed')
         subprocess.check_call([sys.executable, str(PROJECT / 'tools' / 'install-uvr-denoise.py'), '--gpu', gpu])
-    verify(encoder, ffmpeg)
+    verify([encoder], ffmpeg)
     print(f'\nDone: {gpu} setup in {TOOLS}')
 
 
