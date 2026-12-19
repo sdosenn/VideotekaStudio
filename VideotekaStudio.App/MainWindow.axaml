@@ -583,7 +583,9 @@
                         <Border Height="116" Background="#111318" ClipToBounds="True">
                           <Grid>
                             <Image Source="{Binding Preview}" Stretch="UniformToFill" />
-                            <TextBlock Text="▣" IsVisible="{Binding HasNoPreview}" FontSize="32" Foreground="#4B5360"
+                            <TextBlock Text="{Binding Name}" IsVisible="{Binding HasNoPreview}" FontSize="17"
+                                       FontWeight="SemiBold" Foreground="#8B93A1" Margin="14,0" MaxLines="3"
+                                       TextWrapping="Wrap" TextTrimming="CharacterEllipsis" TextAlignment="Center"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                           </Grid>
                         </Border>

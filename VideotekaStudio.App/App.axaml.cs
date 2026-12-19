@@ -6,7 +6,10 @@ namespace VideotekaStudio.App;
 
 public partial class App : Application
 {
-    public static string VersionText { get; } = $"v{(typeof(App).Assembly.GetName().Version ?? new Version(1, 0, 0)).ToString(3)}";
+    // The csproj <Version> (or a release's tag), "1.0.0-beta" included; the SDK appends "+<commit>".
+    public static string VersionText { get; } = "v" + (System.Reflection.CustomAttributeExtensions
+        .GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(App).Assembly)?
+        .InformationalVersion.Split('+')[0] ?? "1.0.0");
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 

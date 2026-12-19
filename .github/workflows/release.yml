@@ -1,4 +1,5 @@
-# A tag like v1.1.0 builds Windows and Linux archives and publishes them as a GitHub release.
+# A tag like v1.0.0-beta builds Windows and Linux archives and publishes them as a GitHub release;
+# a tag with a suffix (-beta, -rc1) is marked as a pre-release.
 name: Release
 
 on:
@@ -59,4 +60,5 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --title "${{ github.ref_name }}" --generate-notes
+        run: gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --title "${{ github.ref_name }}" --generate-notes \
+            $([[ "${{ github.ref_name }}" == *-* ]] && echo --prerelease)

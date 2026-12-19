@@ -29,7 +29,7 @@ ENCODER_EXTRAS = ['HWEncVppPreview*', 'openvino*', 'tbb*', 'onnxruntime*', 'Dire
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    parser.add_argument('--version', required=True, help='e.g. 1.1.0 or v1.1.0')
+    parser.add_argument('--version', required=True, help='e.g. 1.0.0-beta or v1.0.0-beta')
     parser.add_argument('--tools-dir', type=Path, default=PROJECT / '.tools-portable')
     parser.add_argument('--out', type=Path, default=PROJECT / 'dist')
     args = parser.parse_args()
