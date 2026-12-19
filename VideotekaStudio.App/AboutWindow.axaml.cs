@@ -33,7 +33,7 @@ public partial class AboutWindow : Window
         ("Avalonia", "AvaloniaUI", "MIT"),
         ("FFmpeg", "FFmpeg developers", "LGPL-2.1+ / GPL"),
         ("VapourSynth", "Fredrik Mellbin", "LGPL-2.1"),
-        ("QSVEncC", "rigaya", "MIT"),
+        ("QSVEncC / NVEncC / VCEEncC", "rigaya", "MIT"),
         ("DFTTest API4 (patched)", "RyougiKukoc", "GPL-3.0"),
         ("NNEDI3 Vulkan", "HolyWu", "GPL-3.0"),
         ("OpenVINO", "Intel", "Apache-2.0"),

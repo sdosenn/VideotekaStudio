@@ -50,6 +50,8 @@ public partial class LiveCaptureWindow : Window
     public string? PendingTemporaryPath { get; private set; }
     public double InputGainDb => InputGainSlider.Value;
 
+    private static string VideoApi => OperatingSystem.IsWindows() ? "DirectShow" : "V4L2";
+
     public LiveCaptureWindow() : this(null)
     {
     }
@@ -58,6 +60,11 @@ public partial class LiveCaptureWindow : Window
     {
         _savedPreferences = _preferencesService.Load();
         InitializeComponent();
+        if (OperatingSystem.IsWindows())
+        {
+            CaptureApiText.Text = "DirectShow video · DirectShow sound";
+            PreviewHintText.Text = $"Select a {VideoApi} video input";
+        }
         InputGainSlider.Value = LiveCaptureSession.ClampInputGain(inputGainDb ?? _savedPreferences.InputGainDb);
         _previewBitmap = new WriteableBitmap(
             new PixelSize(_previewWidth, _previewHeight),
@@ -108,7 +115,7 @@ public partial class LiveCaptureWindow : Window
             _savedPreferences.AudioSourceName;
         var monitorRequested = _inputsLoaded ? MonitorAudioCheck.IsChecked == true : _savedPreferences.MonitorAudio;
         RefreshInputsButton.IsEnabled = false;
-        CaptureStatusText.Text = "Finding V4L2 and audio inputs…";
+        CaptureStatusText.Text = $"Finding {VideoApi} and audio inputs…";
         await _previewGate.WaitAsync();
         try
         {
@@ -130,6 +137,7 @@ public partial class LiveCaptureWindow : Window
                 AudioInputCombo.SelectedItem = audioInputs.FirstOrDefault(input => input.Name == preferredAudioName)
                     ?? audioInputs.FirstOrDefault(input =>
                     input.Name.StartsWith("alsa_input.", StringComparison.OrdinalIgnoreCase)) ??
+                    LiveCaptureDeviceService.PreferredDirectShowAudio(audioInputs) ??
                     audioInputs.FirstOrDefault(input => !input.IsNone &&
                         !input.Name.EndsWith(".monitor", StringComparison.OrdinalIgnoreCase)) ?? audioInputs[0];
             }
@@ -142,7 +150,7 @@ public partial class LiveCaptureWindow : Window
             StartRecordingButton.IsEnabled = videoInputs.Count > 0 && VideoModeCombo.SelectedItem is CaptureVideoMode &&
                 PendingTemporaryPath is null;
             UpdateVideoModeText();
-            if (videoInputs.Count == 0) CaptureStatusText.Text = "No V4L2 video input found. Connect a camera and refresh.";
+            if (videoInputs.Count == 0) CaptureStatusText.Text = $"No {VideoApi} video input found. Connect a camera and refresh.";
             else CaptureStatusText.Text = _audioDiscoveryError is null
                 ? "Inputs ready · choose Record to start"
                 : $"Video ready, audio unavailable: {_audioDiscoveryError}";
@@ -210,9 +218,9 @@ public partial class LiveCaptureWindow : Window
     private void UpdateVideoModeText()
     {
         VideoModeText.Text = VideoModeCombo.SelectedItem is not CaptureVideoMode mode
-            ? "No supported V4L2 mode found"
+            ? $"No supported {VideoApi} mode found"
             : mode.CopyVideo ? "Original compressed stream · no video re-encode"
-                : "Raw input · Intel VAAPI H.264 recording";
+                : $"Raw input · {LiveCaptureSession.RawRecordingLabel} recording";
     }
 
     private async Task RestartPreviewAsync()
@@ -315,7 +323,8 @@ public partial class LiveCaptureWindow : Window
             foreach (var argument in new[]
             {
                 "-hide_banner", "-loglevel", "error", "-nodisp",
-                "-f", "pulse", "-i", audio.Name,
+                "-f", OperatingSystem.IsWindows() ? "dshow" : "pulse",
+                "-i", OperatingSystem.IsWindows() ? $"audio={audio.Name}" : audio.Name,
                 "-af", $"volume={InputGainDb.ToString("0.0", CultureInfo.InvariantCulture)}dB"
             }) info.ArgumentList.Add(argument);
             _monitorProcess = Process.Start(info);

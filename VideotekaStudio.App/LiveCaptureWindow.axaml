@@ -8,7 +8,7 @@
     <Grid ColumnDefinitions="*,Auto" Margin="20,0">
       <StackPanel VerticalAlignment="Center" Spacing="3">
         <TextBlock Text="LIVE CAPTURE" FontSize="17" FontWeight="Bold" />
-        <TextBlock Text="V4L2 video · PipeWire/PulseAudio sound" Foreground="#858B96" FontSize="11" />
+        <TextBlock x:Name="CaptureApiText" Text="V4L2 video · PipeWire/PulseAudio sound" Foreground="#858B96" FontSize="11" />
       </StackPanel>
       <TextBlock x:Name="RecordingTimeText" Grid.Column="1" Text="00:00:00"
                  FontFamily="monospace" FontSize="19" Foreground="#E36A62" VerticalAlignment="Center" />

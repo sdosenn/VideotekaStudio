@@ -1,0 +1,6 @@
+# Same LF files on Linux and Windows, whatever core.autocrlf says.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.patch -text

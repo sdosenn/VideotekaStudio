@@ -54,7 +54,7 @@ public sealed class LiveCaptureSession : IAsyncDisposable
             Add(info, "-fpsprobesize", "0", "-analyzeduration", "1", "-probesize", "32");
         AddVideoInput(info, video, mode);
         AddPreviewOutput(info, width, height);
-        Start(info, recording: false, width, height);
+        await StartAsync(info, recording: false, width, height);
     }
 
     public async Task StartRecordingAsync(CaptureVideoInput video, CaptureVideoMode mode, CaptureAudioInput audio,
@@ -73,28 +73,33 @@ public sealed class LiveCaptureSession : IAsyncDisposable
         var info = NewFfmpegProcess(recording: true);
         var (width, height) = PreviewSize(mode);
         Add(info, "-hide_banner", "-loglevel", "error", "-y");
-        if (!mode.CopyVideo)
+        // Linux: VAAPI on the Intel or AMD render device; NVIDIA has no VAAPI encoder and uses NVENC.
+        var vendor = ExportToolPaths.VendorOf(ExportToolPaths.QsvEnc);
+        var vaapi = !OperatingSystem.IsWindows() && vendor != EncoderVendor.Nvidia;
+        if (!mode.CopyVideo && vaapi)
         {
+            var vendorId = vendor == EncoderVendor.Amd ? "0x1002" : "0x8086";
             var renderDevice = Directory.Exists("/dev/dri")
                 ? Directory.GetFiles("/dev/dri", "renderD*").OrderBy(path => path, StringComparer.Ordinal)
                     .FirstOrDefault(path =>
                     {
                         var vendorPath = Path.Combine("/sys/class/drm", Path.GetFileName(path), "device/vendor");
                         return File.Exists(vendorPath) &&
-                            File.ReadAllText(vendorPath).Trim().Equals("0x8086", StringComparison.OrdinalIgnoreCase);
+                            File.ReadAllText(vendorPath).Trim().Equals(vendorId, StringComparison.OrdinalIgnoreCase);
                     })
                 : null;
             if (renderDevice is null)
-                throw new InvalidOperationException("An Intel render device is required for raw V4L2 capture.");
+                throw new InvalidOperationException(
+                    $"An {(vendor == EncoderVendor.Amd ? "AMD" : "Intel")} render device is required for raw V4L2 capture.");
             Add(info, "-vaapi_device", renderDevice);
         }
         AddVideoInput(info, video, mode);
-        if (!audio.IsNone)
-            Add(info, "-thread_queue_size", "1024", "-f", "pulse", "-i", audio.Name);
+        if (!audio.IsNone) AddAudioInput(info, audio);
 
         Add(info, "-map", "0:v:0");
         if (!audio.IsNone) Add(info, "-map", "1:a:0");
         if (mode.CopyVideo) Add(info, "-c:v", "copy");
+        else if (!vaapi) Add(info, GpuRawVideoEncoder(vendor));
         else Add(info, "-vf", "format=nv12,hwupload", "-c:v", "h264_vaapi", "-qp", "20");
         if (!audio.IsNone)
         {
@@ -103,7 +108,7 @@ public sealed class LiveCaptureSession : IAsyncDisposable
         }
         Add(info, "-f", "matroska", outputPath);
         AddPreviewOutput(info, width, height);
-        Start(info, recording: true, width, height);
+        await StartAsync(info, recording: true, width, height);
     }
 
     public async Task<string> StopRecordingAsync()
@@ -166,6 +171,23 @@ public sealed class LiveCaptureSession : IAsyncDisposable
         }
     }
 
+    // Windows releases a DirectShow device a moment after its last reader exits: going from preview to recording
+    // (or back, or to another mode) at once fails with "Could not run graph", so wait and open it again.
+    private async Task StartAsync(ProcessStartInfo info, bool recording, int width, int height)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            Start(info, recording, width, height);
+            if (!OperatingSystem.IsWindows() || attempt == 8) return;
+            var exited = _process!.WaitForExitAsync();
+            if (await Task.WhenAny(exited, Task.Delay(TimeSpan.FromSeconds(1.2))) != exited) return;
+            if (!(await _errorTask!).Contains("Could not run graph", StringComparison.OrdinalIgnoreCase)) return;
+            if (_readerTask is not null) await _readerTask;
+            ClearProcess();
+            await Task.Delay(500);
+        }
+    }
+
     private void Start(ProcessStartInfo info, bool recording, int width, int height)
     {
         var process = Process.Start(info) ?? throw new InvalidOperationException("FFmpeg live capture could not be started.");
@@ -217,17 +239,59 @@ public sealed class LiveCaptureSession : IAsyncDisposable
         CreateNoWindow = true
     };
 
+    // H.264 at constant QP 20 (as VAAPI on Linux) on the GPU whose encoder tools/setup.py installed:
+    // every vendor on Windows, NVIDIA on Linux.
+    internal static string[] GpuRawVideoEncoder(EncoderVendor vendor) => vendor switch
+    {
+        EncoderVendor.Nvidia => ["-vf", "format=nv12", "-c:v", "h264_nvenc", "-rc", "constqp", "-qp", "20"],
+        EncoderVendor.Amd => ["-vf", "format=nv12", "-c:v", "h264_amf", "-rc", "cqp", "-qp_i", "20", "-qp_p", "20"],
+        _ => ["-vf", "format=nv12", "-c:v", "h264_qsv", "-q:v", "20"]
+    };
+
+    public static string RawRecordingLabel
+    {
+        get
+        {
+            var vendor = ExportToolPaths.VendorOf(ExportToolPaths.QsvEnc);
+            return vendor == EncoderVendor.Nvidia || OperatingSystem.IsWindows()
+                ? $"{ExportToolPaths.EncoderLabel(vendor)} H.264"
+                : $"{(vendor == EncoderVendor.Amd ? "AMD" : "Intel")} VAAPI H.264";
+        }
+    }
+
+    // PipeWire/PulseAudio on Linux, DirectShow on Windows; sources accept several readers on both.
+    internal static void AddAudioInput(ProcessStartInfo info, CaptureAudioInput audio)
+    {
+        if (OperatingSystem.IsWindows()) Add(info, "-f", "dshow", "-audio_buffer_size", "50", "-i", $"audio={audio.Name}");
+        else Add(info, "-thread_queue_size", "1024", "-f", "pulse", "-i", audio.Name);
+    }
+
     internal static void AddVideoInput(ProcessStartInfo info, CaptureVideoInput video, CaptureVideoMode mode)
     {
+        if (OperatingSystem.IsWindows())
+        {
+            // Compressed modes are chosen with -vcodec, raw ones with -pixel_format; -rtbufsize keeps raw HD
+            // from overflowing DirectShow's small default buffer. (FFmpeg 9 has no input -thread_queue_size.)
+            // Frames are timed by the system clock, like the audio: a USB grabber (18ec:5555) delivering PAL's
+            // 25 fps stamped its frames 33 ms apart, so recordings fell 1.2 s behind the sound every 20 s.
+            Add(info, "-f", "dshow", "-rtbufsize", "256M", "-use_video_device_timestamps", "0",
+                mode.CopyVideo ? "-vcodec" : "-pixel_format", mode.FfmpegFormat,
+                "-video_size", $"{mode.Width}x{mode.Height}", "-framerate", mode.FfmpegFps, "-i", $"video={video.Path}");
+            return;
+        }
         Add(info, "-thread_queue_size", "1024", "-f", "v4l2", "-input_format", mode.FfmpegFormat,
             "-video_size", $"{mode.Width}x{mode.Height}", "-framerate", mode.FfmpegFps);
         Add(info, "-i", video.Path);
     }
 
-    private static void AddPreviewOutput(ProcessStartInfo info, int width, int height) =>
-        Add(info, "-map", "0:v:0", "-vf",
-            $"scale={width}:{height},format=bgra",
-            "-c:v", "rawvideo", "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1");
+    // Windows: every captured frame once, as it arrives. Raw output would otherwise be held to the nominal rate,
+    // duplicating or dropping frames whenever the device runs slower or faster, which showed as a jerk every few seconds.
+    private static void AddPreviewOutput(ProcessStartInfo info, int width, int height)
+    {
+        Add(info, "-map", "0:v:0", "-vf", $"scale={width}:{height},format=bgra");
+        if (OperatingSystem.IsWindows()) Add(info, "-fps_mode", "passthrough");
+        Add(info, "-c:v", "rawvideo", "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1");
+    }
 
     internal static void Add(ProcessStartInfo info, params string[] arguments)
     {

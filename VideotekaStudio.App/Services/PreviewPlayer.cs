@@ -129,7 +129,7 @@ public sealed class PreviewPlayer : IDisposable
         }
     }
 
-    // Each audio track gets its own pulse stream; the sound server mixes them.
+    // Each audio track gets its own pulse stream (Windows: its own ffplay), and the system mixes them.
     public Task PlayAsync(string path, double startSeconds, double endSeconds, double fps,
         int sourceWidth, int sourceHeight, IReadOnlyList<PreviewAudio> audio,
         bool hasVideo = true, Hqdn3dPreset denoise = Hqdn3dPreset.Off, string fieldOrder = "progressive")
@@ -235,7 +235,9 @@ public sealed class PreviewPlayer : IDisposable
     {
         try
         {
-            var info = new ProcessStartInfo(ExportToolPaths.Ffmpeg)
+            // Windows has no pulse output in FFmpeg: ffplay plays the same filter graph through SDL (WASAPI).
+            var windows = OperatingSystem.IsWindows();
+            var info = new ProcessStartInfo(windows ? ExportToolPaths.Ffplay : ExportToolPaths.Ffmpeg)
             {
                 RedirectStandardError = true,
                 UseShellExecute = false,
@@ -252,25 +254,34 @@ public sealed class PreviewPlayer : IDisposable
             // UVR plays its cleaned file, which keeps the source timing; until it is ready the source plays.
             if (AudioDenoiseService.IsEnabled(denoise) && !streaming && UvrDenoiseService.CachedPath(path) is { } cleaned)
                 path = cleaned;
-            info.RedirectStandardInput = streaming;
+            // ffplay's -ss lands on the keyframe before the position (up to a GOP early), so on Windows FFmpeg
+            // decodes from the exact position, as the video preview does, and ffplay only plays the PCM.
+            var piped = streaming || windows;
+            info.RedirectStandardInput = piped;
             // No -re: it stalls about a second after seeking in captured FLAC/MKV files. The blocking pulse
             // output paces playback instead; the extra padding outlives its buffer and the player kills it on time.
-            foreach (var argument in new[] { "-nostdin", "-hide_banner", "-loglevel", "error" }) info.ArgumentList.Add(argument);
-            var inputArguments = streaming
-                ? new[] { "-probesize", "32", "-analyzeduration", "0", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", "pipe:0" }
-                : new[] { "-ss", positionSeconds.ToString("0.###", CultureInfo.InvariantCulture), "-i", path };
-            foreach (var argument in inputArguments) info.ArgumentList.Add(argument);
-            foreach (var argument in new[]
-            {
-                "-map", "0:a:0", "-vn", "-af", filter,
-                "-c:a", "pcm_s16le", "-f", "pulse",
-                "-buffer_duration", PulseBufferMilliseconds.ToString(CultureInfo.InvariantCulture), "default"
-            }) info.ArgumentList.Add(argument);
+            var paddedDuration = (playbackDuration + PulseBufferMilliseconds / 1000d).ToString("0.###", CultureInfo.InvariantCulture);
+            // ffplay does not stop when the filter graph ends before the input does; -t ends it with the padding.
+            var arguments = windows
+                ? new List<string> { "-hide_banner", "-loglevel", "error", "-nostats", "-nodisp", "-autoexit", "-t", paddedDuration }
+                : ["-nostdin", "-hide_banner", "-loglevel", "error"];
+            arguments.AddRange(piped
+                ? windows
+                    ? ["-probesize", "32", "-analyzeduration", "0", "-f", "f32le", "-sample_rate", "48000", "-ch_layout", "stereo", "-i", "pipe:0"]
+                    : ["-probesize", "32", "-analyzeduration", "0", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", "pipe:0"]
+                : ["-ss", positionSeconds.ToString("0.###", CultureInfo.InvariantCulture), "-i", path]);
+            arguments.AddRange(windows
+                ? ["-af", filter]
+                : ["-map", "0:a:0", "-vn", "-af", filter, "-c:a", "pcm_s16le", "-f", "pulse",
+                    "-buffer_duration", PulseBufferMilliseconds.ToString(CultureInfo.InvariantCulture), "default"]);
+            foreach (var argument in arguments) info.ArgumentList.Add(argument);
             var process = Process.Start(info);
             if (process is not null)
             {
                 _ = process.StandardError.ReadToEndAsync();
-                if (streaming) _ = Task.Run(async () =>
+                if (piped && !streaming) _ = Task.Run(() => DecodeIntoAsync(path, positionSeconds, sourceDuration,
+                    process, token, failed));
+                else if (streaming) _ = Task.Run(async () =>
                 {
                     using var stop = token.Register(() => { try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { } });
                     try
@@ -288,6 +299,51 @@ public sealed class PreviewPlayer : IDisposable
         {
             return null;
         }
+    }
+
+    // Accurately seeked 48 kHz stereo float PCM into the player's standard input.
+    private static async Task DecodeIntoAsync(string path, double positionSeconds, double durationSeconds,
+        Process player, CancellationToken token, Action<string> failed)
+    {
+        var info = new ProcessStartInfo(ExportToolPaths.Ffmpeg)
+        {
+            RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true
+        };
+        foreach (var argument in new[]
+        {
+            "-nostdin", "-hide_banner", "-loglevel", "error",
+            "-ss", positionSeconds.ToString("0.###", CultureInfo.InvariantCulture), "-i", path,
+            "-t", durationSeconds.ToString("0.###", CultureInfo.InvariantCulture),
+            "-map", "0:a:0", "-vn", "-ar", "48000", "-ac", "2", "-f", "f32le", "pipe:1"
+        }) info.ArgumentList.Add(argument);
+        Process? decoder = null;
+        try
+        {
+            decoder = Process.Start(info) ?? throw new InvalidOperationException("FFmpeg audio decoder could not be started.");
+            var errors = decoder.StandardError.ReadToEndAsync(CancellationToken.None);
+            using var stop = token.Register(() =>
+            {
+                TryKill(decoder);
+                TryKill(player);
+            });
+            await decoder.StandardOutput.BaseStream.CopyToAsync(player.StandardInput.BaseStream, token);
+            await decoder.WaitForExitAsync(token);
+            if (decoder.ExitCode != 0 && !token.IsCancellationRequested) failed((await errors).Trim());
+        }
+        catch (Exception error) when (error is IOException or OperationCanceledException or InvalidOperationException)
+        {
+            if (!token.IsCancellationRequested && error is not IOException) failed(error.Message);
+        }
+        finally
+        {
+            if (decoder is not null) { TryKill(decoder); decoder.Dispose(); }
+            try { player.StandardInput.Close(); } catch { }
+        }
+    }
+
+    private static void TryKill(Process process)
+    {
+        try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
     }
 
     private static async Task<bool> ReadExactlyAsync(Stream stream, byte[] buffer, CancellationToken cancellationToken)

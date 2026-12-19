@@ -7,7 +7,8 @@ namespace VideotekaStudio.App.Services;
 
 public sealed record CaptureAudioLevels(double Left, double Right);
 
-// Reads the selected PulseAudio/PipeWire source alongside preview and recording; sources accept several readers.
+// Reads the selected PulseAudio/PipeWire (Windows: DirectShow) source alongside preview and recording;
+// sources accept several readers.
 public sealed class LiveAudioLevelMonitor : IDisposable
 {
     public const int SampleRate = 48000;
@@ -28,12 +29,13 @@ public sealed class LiveAudioLevelMonitor : IDisposable
             UseShellExecute = false,
             CreateNoWindow = true
         };
-        foreach (var argument in new[]
-        {
-            "-nostdin", "-hide_banner", "-loglevel", "error", "-fflags", "nobuffer",
-            "-f", "pulse", "-fragment_size", "3840", "-i", sourceName,
-            "-ac", "2", "-ar", SampleRate.ToString(), "-f", "s16le", "pipe:1"
-        }) info.ArgumentList.Add(argument);
+        // 20 ms blocks from the source, so the meter follows the input closely.
+        var input = OperatingSystem.IsWindows()
+            ? new[] { "-f", "dshow", "-audio_buffer_size", "20", "-i", $"audio={sourceName}" }
+            : ["-f", "pulse", "-fragment_size", "3840", "-i", sourceName];
+        foreach (var argument in new[] { "-nostdin", "-hide_banner", "-loglevel", "error", "-fflags", "nobuffer" }
+            .Concat(input).Concat(["-ac", "2", "-ar", SampleRate.ToString(), "-f", "s16le", "pipe:1"]))
+            info.ArgumentList.Add(argument);
         _process = Process.Start(info) ?? throw new InvalidOperationException("FFmpeg level meter could not be started.");
         _ = _process.StandardError.ReadToEndAsync();
         _cancellation = new CancellationTokenSource();

@@ -54,7 +54,7 @@ internal static class NoiseProfileChecks
 
     private static async Task RenderAsync()
     {
-        Check(NoiseProfileService.IsInstalled, "The noise profile denoise needs DFTTest: tools/install-dfttest-threadsafe.sh");
+        Check(NoiseProfileService.IsInstalled, "The noise profile denoise needs DFTTest: tools/setup.py");
         var directory = Path.Combine(Path.GetTempPath(), $"videoteka-noise-profile-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
         try

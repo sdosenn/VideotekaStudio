@@ -63,7 +63,7 @@ internal sealed class SoftwareLineTbcCapture : IAsyncDisposable
         if (!audio.IsNone)
         {
             if (audioInput is null)
-                LiveCaptureSession.Add(captureInfo, "-thread_queue_size", "1024", "-f", "pulse", "-i", audio.Name);
+                LiveCaptureSession.AddAudioInput(captureInfo, audio);
             else audioInput(captureInfo);
         }
         LiveCaptureSession.Add(captureInfo, "-map", "0:v:0", "-an", "-vf", "format=bgra",

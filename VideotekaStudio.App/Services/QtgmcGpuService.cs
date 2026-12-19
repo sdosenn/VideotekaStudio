@@ -9,7 +9,7 @@ internal static class QtgmcGpuService
     {
         if (!settings.EnableDeinterlace || !settings.EnableQtgmcGpu) return string.Empty;
         if (!File.Exists(ExportToolPaths.QtgmcGpuPlugin))
-            throw new FileNotFoundException("QTGMC GPU interpolation requires NNEDI3 Vulkan. Run python3 tools/install-qtgmc-gpu.py or disable GPU interpolation.");
+            throw new FileNotFoundException("QTGMC GPU interpolation requires NNEDI3 Vulkan. Run tools/setup.py or disable GPU interpolation.");
         return $$"""
             if not hasattr(core, "nnedi3vk"):
                 core.std.LoadPlugin({{JsonSerializer.Serialize(ExportToolPaths.QtgmcGpuPlugin)}})

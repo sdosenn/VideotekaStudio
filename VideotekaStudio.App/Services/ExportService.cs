@@ -238,7 +238,7 @@ public sealed partial class ExportService
                 watermarkPath = await PrepareWatermarkAsync(watermark, settings, tempDirectory, cancellationToken);
             }
 
-            progress.Report(new ExportProgress(renderStart, RenderStage(settings), $"Preparing filters → Intel QSV {settings.VideoCodec.ToUpperInvariant()} · stage ETA calculating…", true));
+            progress.Report(new ExportProgress(renderStart, RenderStage(settings), $"Preparing filters → {ExportToolPaths.EncoderLabel(ExportToolPaths.VendorOf(settings.QsvEncPath))} {settings.VideoCodec.ToUpperInvariant()} · stage ETA calculating…", true));
             if (includeVideo && !hasDenoise) new VideoSourceCache().RestoreBestSource(media.Path, cachePath);
             await RunEncoderAsync(media, outputPath, scriptPath, audioPath, hasAudio || forceAudio, watermarkPath, expectedFrames, settings,
                 ExportProgressMonitor.Range(progress, renderStart, 99.5), cancellationToken);
@@ -527,9 +527,14 @@ public sealed partial class ExportService
     {
         var outputFps = media.FramesPerSecond * settings.FrameRateMultiplier;
         var qsvInfo = NewProcess(settings.QsvEncPath);
+        var vendor = ExportToolPaths.VendorOf(settings.QsvEncPath);
+        // Only the Linux build of QSVEncC has --backend qsv; the Windows build stops with "Unknown option",
+        // and VCEEncC's Linux --backend takes amf/vaapi (its default, auto, is right).
+        if (!OperatingSystem.IsWindows() && vendor == EncoderVendor.Intel) AddArguments(qsvInfo, "--backend", "qsv");
+        // vspipe writes planar 8-bit 4:2:0: QSVEncC calls it yuv420p, NVEncC and VCEEncC only know it as yv12.
         AddArguments(qsvInfo,
-            "--backend", "qsv", "--raw", "--input-res", $"{settings.OutputWidth}x{settings.OutputHeight}",
-            "--fps", Format(outputFps), "--input-csp", "yuv420p", "-i", "-");
+            "--raw", "--input-res", $"{settings.OutputWidth}x{settings.OutputHeight}",
+            "--fps", Format(outputFps), "--input-csp", vendor == EncoderVendor.Intel ? "yuv420p" : "yv12", "-i", "-");
         AddVideoEncoderOptions(qsvInfo, settings);
         if (!string.IsNullOrWhiteSpace(watermarkPath))
             AddArguments(qsvInfo, "--vpp-overlay", $"file={watermarkPath},pos=0x0");
@@ -545,7 +550,7 @@ public sealed partial class ExportService
         if (!string.IsNullOrWhiteSpace(settings.PythonModulePath))
             vspipeInfo.Environment["PYTHONPATH"] = settings.PythonModulePath;
 
-        using var qsv = Process.Start(qsvInfo) ?? throw new InvalidOperationException("QSVEncC could not be started.");
+        using var qsv = Process.Start(qsvInfo) ?? throw new InvalidOperationException($"{ExportToolPaths.EncoderName(vendor)} could not be started.");
         using var vspipe = Process.Start(vspipeInfo) ?? throw new InvalidOperationException("vspipe could not be started.");
         using var registration = cancellationToken.Register(() =>
         {
@@ -574,7 +579,7 @@ public sealed partial class ExportService
         if (vspipe.ExitCode != 0 || qsv.ExitCode != 0)
         {
             var vsError = await vsErrorTask;
-            throw ExportDiagnostics.RenderFailure(vsError, await qsvErrorTask, pipeFailure);
+            throw ExportDiagnostics.RenderFailure(vsError, await qsvErrorTask, pipeFailure, ExportToolPaths.EncoderName(vendor));
         }
     }
 
@@ -594,10 +599,27 @@ public sealed partial class ExportService
         (settings.EnableDeinterlace ? "QTGMC + render" : "Render") +
         (settings.EnableDeinterlace && settings.EnableQtgmcGpu ? " · Vulkan NNEDI3" : string.Empty);
 
-    private static void AddVideoEncoderOptions(ProcessStartInfo info, ExportSettings settings) =>
+    private static void AddVideoEncoderOptions(ProcessStartInfo info, ExportSettings settings)
+    {
+        var vendor = ExportToolPaths.VendorOf(settings.QsvEncPath);
         AddArguments(info, "-c", settings.VideoCodec.ToLowerInvariant(), "--profile", "main",
-            "--quality", settings.EncoderQuality, "--cqp", settings.EffectiveCqpQuality.ToString(CultureInfo.InvariantCulture),
+            vendor == EncoderVendor.Intel ? "--quality" : "--preset", EncoderPreset(vendor, settings.EncoderQuality), "--cqp", settings.EffectiveCqpQuality.ToString(CultureInfo.InvariantCulture),
             "--output-depth", "8");
+    }
+
+    // QSVEncC's --quality names (best … fastest) as NVEncC's P7 … P1 and VCEEncC's slower … fast presets.
+    internal static string EncoderPreset(EncoderVendor vendor, string quality) => vendor switch
+    {
+        EncoderVendor.Nvidia => quality switch
+        {
+            "best" or "higher" => "P7", "high" => "P6", "balanced" => "P4", "fast" => "P3", "faster" => "P2", _ => "P1"
+        },
+        EncoderVendor.Amd => quality switch
+        {
+            "best" or "higher" => "slower", "high" => "slow", "balanced" => "balanced", _ => "fast"
+        },
+        _ => quality
+    };
 
     private static string Format(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
     private static int EvenFloor(double value) => Math.Max(0, (int)Math.Floor(value / 2) * 2);
@@ -605,7 +627,8 @@ public sealed partial class ExportService
     private static void Validate(ExportSettings settings)
     {
         if (!File.Exists(settings.VspipePath)) throw new FileNotFoundException("vspipe was not found.", settings.VspipePath);
-        if (!File.Exists(settings.QsvEncPath)) throw new FileNotFoundException("QSVEncC was not found.", settings.QsvEncPath);
+        if (!File.Exists(settings.QsvEncPath))
+            throw new FileNotFoundException($"{ExportToolPaths.EncoderName(ExportToolPaths.VendorOf(settings.QsvEncPath))} was not found.", settings.QsvEncPath);
         if (!Directory.Exists(settings.ExtraPluginPath))
             throw new DirectoryNotFoundException($"VapourSynth plugin directory was not found: {settings.ExtraPluginPath}");
         if (!Directory.Exists(settings.PythonModulePath))

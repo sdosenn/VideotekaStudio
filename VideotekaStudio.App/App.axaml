@@ -8,6 +8,7 @@
       <Setter Property="FontFamily" Value="Inter" />
       <Setter Property="Background" Value="#101114" />
       <Setter Property="Foreground" Value="#E8E9EB" />
+      <Setter Property="Icon" Value="/Assets/Icon/app.ico" />
     </Style>
     <Style Selector="Button">
       <Setter Property="Background" Value="#2A2D33" />

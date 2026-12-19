@@ -82,7 +82,7 @@ public partial class MainWindow
         NoiseProfileButton.IsEnabled = NoiseProfileService.IsInstalled && !_measuringNoise;
         var sigma = NoiseProfileService.Sigma(clip!.NoiseProfile);
         NoiseProfileStatusText.Text =
-            !NoiseProfileService.IsInstalled ? "Needs DFTTest: run tools/install-dfttest-threadsafe.sh" :
+            !NoiseProfileService.IsInstalled ? "Needs DFTTest: run tools/setup.py" :
             _measuringNoise ? "Measuring noise…" :
             sigma.Length > 0 ? $"Noise measured · luma {sigma[0]:0.0}" +
                 (sigma.Length > 2 ? $", chroma {sigma[1]:0.0} / {sigma[2]:0.0}" : "") +

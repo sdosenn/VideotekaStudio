@@ -32,10 +32,8 @@ internal static class DenoiseChunkChecks
             var source = Path.Combine(directory, "source.mkv");
             await RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x128:rate=25:duration=3.2",
                 "-vf", "format=yuv422p10le", "-c:v", "ffv1", source);
-            var encoder = Path.Combine(directory, "cpu-encoder.py");
-            await File.WriteAllTextAsync(encoder, """
-                #!/usr/bin/python3
-                import os, sys
+            var encoder = await CpuEncoder.WriteAsync(directory, """
+                import os, subprocess, sys
                 args = sys.argv[1:]
                 def value(key): return args[args.index(key) + 1]
                 here = os.path.dirname(os.path.abspath(__file__))
@@ -43,10 +41,9 @@ internal static class DenoiseChunkChecks
                 # With a 'fail' file present the second encode dies, like a full drive or a lost network share.
                 if os.path.exists(os.path.join(here, 'fail')) and os.path.getsize(os.path.join(here, 'calls')) == 2:
                     sys.exit('simulated encoder failure')
-                os.execvp('ffmpeg', ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pixel_format', 'yuv420p',
-                    '-video_size', value('--input-res'), '-r', value('--fps'), '-i', 'pipe:0', '-c:v', 'ffv1', value('-o')])
+                sys.exit(subprocess.call(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pixel_format', 'yuv420p',
+                    '-video_size', value('--input-res'), '-r', value('--fps'), '-i', 'pipe:0', '-c:v', 'ffv1', value('-o')]))
                 """);
-            File.SetUnixFileMode(encoder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var media = await new FfprobeService().ProbeAsync(source);
             async Task<string> Export(double chunkSeconds, string name)
             {

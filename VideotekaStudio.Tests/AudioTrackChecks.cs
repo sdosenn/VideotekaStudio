@@ -117,10 +117,8 @@ internal static class AudioTrackChecks
         await RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=blue:s=160x128:r=25:d=2",
             "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=2",
             "-c:v", "ffv1", "-c:a", "pcm_s16le", videoPath);
-        var encoderPath = Path.Combine(directory, "cpu-encoder.py");
-        await File.WriteAllTextAsync(encoderPath, """
-            #!/usr/bin/python3
-            import os, sys
+        var encoderPath = await CpuEncoder.WriteAsync(directory, """
+            import os, subprocess, sys
             args = sys.argv[1:]
             def value(key): return args[args.index(key) + 1]
             cmd = ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pixel_format', 'yuv420p',
@@ -128,10 +126,8 @@ internal static class AudioTrackChecks
             if '--audio-source' in args:
                 cmd += ['-i', value('--audio-source'), '-map', '0:v', '-map', '1:a', '-c:a', 'copy']
             cmd += ['-c:v', 'ffv1', value('-o')]
-            os.execvp(cmd[0], cmd)
+            sys.exit(subprocess.call(cmd))
             """);
-        if (!OperatingSystem.IsWindows())
-            File.SetUnixFileMode(encoderPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var settings = new ExportSettings
         {
             EnableDeinterlace = false, EnableWatermark = false, OutputWidth = 160, OutputHeight = 128,

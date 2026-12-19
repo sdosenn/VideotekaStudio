@@ -62,7 +62,7 @@ public static class UvrDenoiseService
     {
         var output = OutputPath(path);
         if (File.Exists(output)) return Task.FromResult(output);
-        if (!IsInstalled) throw new InvalidOperationException("UVR Denoise-Debleed is not installed. Run: python3 tools/install-uvr-denoise.py");
+        if (!IsInstalled) throw new InvalidOperationException("UVR Denoise-Debleed is not installed. Run: tools/setup.py");
         var job = Jobs.GetOrAdd(output, key => Task.Run(async () =>
         {
             try { return await RunAsync(path, duration, output); }
@@ -117,15 +117,27 @@ public static class UvrDenoiseService
                         else errors.AppendLine(line);
                     }
                 });
+                // A stage that stops reading has failed and its exit code says why. Stop the stages before it:
+                // otherwise the worker blocks on a full pipe and only the stall timer ends the job.
+                static void Stop(Process process)
+                {
+                    try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+                }
+                static void Close(Stream stream)
+                {
+                    try { stream.Close(); } catch (IOException) { }
+                }
                 var feed = Task.Run(async () =>
                 {
                     try { await decoder.StandardOutput.BaseStream.CopyToAsync(worker.StandardInput.BaseStream); }
-                    finally { worker.StandardInput.Close(); }
+                    catch (IOException) { Stop(decoder); }
+                    finally { Close(worker.StandardInput.BaseStream); }
                 });
                 var drain = Task.Run(async () =>
                 {
                     try { await worker.StandardOutput.BaseStream.CopyToAsync(encoder.StandardInput.BaseStream); }
-                    finally { encoder.StandardInput.Close(); }
+                    catch (IOException) { Stop(worker); Stop(decoder); }
+                    finally { Close(encoder.StandardInput.BaseStream); }
                 });
                 var done = Task.WhenAll(feed, drain, workerErrors, decoder.WaitForExitAsync(), worker.WaitForExitAsync(), encoder.WaitForExitAsync());
                 while (await Task.WhenAny(done, Task.Delay(TimeSpan.FromSeconds(30))) != done)

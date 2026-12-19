@@ -15,8 +15,11 @@ public static class NoiseProfileService
     private const double Window = 3;
     private const int Frames = 8;
 
-    public static bool IsInstalled => File.Exists(Path.Combine(ExportToolPaths.Plugins, "stax-dfttest-threadsafe.so")) ||
-        File.Exists(Path.Combine(ExportToolPaths.Plugins, "dfttest.so"));
+    // The thread-safe build (Linux) sits in .tools/vapoursynth/plugins; the DFTTest wheel autoloads from the venv.
+    public static bool IsInstalled => new[] { ExportToolPaths.Plugins, ExportToolPaths.VenvPlugins }
+        .Where(Directory.Exists)
+        .SelectMany(directory => Directory.EnumerateFiles(directory, "*dfttest*", SearchOption.AllDirectories))
+        .Any(file => Path.GetExtension(file) is ".so" or ".dll");
 
     public static string Store(string profile)
     {

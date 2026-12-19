@@ -37,10 +37,8 @@ internal static class TimelineOverlapChecks
                     : "sine=frequency=1000:sample_rate=48000:duration=3",
                 "-c:v", "ffv1", "-c:a", "pcm_s16le", audioPath);
             // Keep the real VapourSynth and FFmpeg paths; replace only GPU encoding with a CPU adapter.
-            var encoderPath = Path.Combine(directory, "cpu-encoder.py");
-            await File.WriteAllTextAsync(encoderPath, """
-                #!/usr/bin/python3
-                import os, sys
+            var encoderPath = await CpuEncoder.WriteAsync(directory, """
+                import os, subprocess, sys
                 args = sys.argv[1:]
                 def value(key): return args[args.index(key) + 1]
                 cmd = ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pixel_format', 'yuv420p',
@@ -48,10 +46,8 @@ internal static class TimelineOverlapChecks
                 if '--audio-source' in args:
                     cmd += ['-i', value('--audio-source'), '-map', '0:v', '-map', '1:a', '-c:a', 'copy']
                 cmd += ['-c:v', 'ffv1', value('-o')]
-                os.execvp(cmd[0], cmd)
+                sys.exit(subprocess.call(cmd))
                 """);
-            if (!OperatingSystem.IsWindows())
-                File.SetUnixFileMode(encoderPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var video = new ProjectClip(new MediaInfo(videoPath, "blue", 160, 128, 25, 2, "ffv1", "tff", "No audio"))
                 { HasAudio = false, SourceOut = 2, Brightness = .1, Contrast = .5,
                     Denoise = motionDenoise ? Hqdn3dPreset.RfStrong : Hqdn3dPreset.Medium, Saturation = desaturate ? 0 : 1 };

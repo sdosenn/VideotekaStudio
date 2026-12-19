@@ -124,7 +124,61 @@ var webcamFormats = """
 """;
 Check(LiveCaptureDeviceService.ParseModes(webcamFormats).Count == 2,
     "Existing webcam modes must still enumerate normally.");
-Console.WriteLine("PASS: analog capture current-mode fallback, PAL/NTSC rates, unsupported formats, and webcam mode enumeration.");
+// Windows: ffmpeg -list_devices / -list_options output from DirectShow.
+var dshowDevices = LiveCaptureDeviceService.ParseDirectShowDevices("""
+    [in#0 @ 0000026d6a4c2800] "USB Video" (video)
+    [in#0 @ 0000026d6a4c2800]   Alternative name "@device_pnp_\\?\usb#vid_534d&pid_2109#global"
+    [in#0 @ 0000026d6a4c2800] "LSVCam" (none)
+    [in#0 @ 0000026d6a4c2800]   Alternative name "@device_sw_{860BB310}\LSVCam"
+    [in#0 @ 0000026d6a4c2800] "Digital Audio Interface (USB Digital Audio)" (audio)
+    [in#0 @ 0000026d6a4c2800]   Alternative name "@device_cm_{33D9A762}\wave_{97E6C9F4}"
+    Error opening input file dummy.
+    """);
+Check(dshowDevices.Count == 3 && dshowDevices[0] is { Name: "USB Video", Video: true, Audio: false } &&
+      dshowDevices[0].Moniker == @"@device_pnp_\\?\usb#vid_534d&pid_2109#global" &&
+      dshowDevices[1] is { Video: false, Audio: false } && dshowDevices[2] is { Video: false, Audio: true },
+    "DirectShow devices must keep their kind and moniker.");
+var dshowModes = LiveCaptureDeviceService.ParseDirectShowModes("""
+    [in#0 @ 0000022d37825dc0]  Pin "Capture" (alternative pin name "0")
+    [in#0 @ 0000022d37825dc0]   vcodec=mjpeg  min s=1920x1080 fps=5 max s=1920x1080 fps=30
+    [in#0 @ 0000022d37825dc0]   pixel_format=yuyv422  min s=720x576 fps=25 max s=720x576 fps=25
+    [in#0 @ 0000022d37825dc0]   pixel_format=yuyv422  min s=720x576 fps=25 max s=720x576 fps=25
+    [in#0 @ 0000022d37825dc0]   pixel_format=yuyv422  min s=720x480 fps=29.97 max s=720x480 fps=29.97
+    [in#0 @ 0000022d37825dc0]   pixel_format=bgr24  min s=640x480 fps=1 max s=640x480 fps=29.97
+    """);
+Check(dshowModes.Select(mode => $"{mode.FfmpegFormat} {mode.Height} {mode.Fps:0.##} {mode.Interlaced}").SequenceEqual([
+        "mjpeg 1080 30 False", "mjpeg 1080 29.97 False", "mjpeg 1080 25 False",
+        "yuyv422 576 25 True", "yuyv422 480 29.97 True", "bgr24 480 29.97 False", "bgr24 480 25 False"]) &&
+      dshowModes[0].CopyVideo && !dshowModes[3].CopyVideo,
+    "DirectShow modes must offer the standard rates inside each range once, keep compressed/raw formats and mark SD PAL/NTSC as interlaced: " +
+    string.Join(", ", dshowModes));
+var grabberModes = LiveCaptureDeviceService.ParseDirectShowModes(
+    "[in#0 @ 0]   vcodec=mjpeg  min s=640x480 fps=5 max s=640x480 fps=60.0002");
+Check(grabberModes.Select(mode => mode.Fps).SequenceEqual([60, 60000d / 1001, 50, 30, 30000d / 1001, 25]),
+    "A 5–60 fps grabber must offer 60 (not 60.0002) down to 25 fps: " + string.Join(", ", grabberModes));
+Check(new CaptureVideoInput("@device_pnp_x", "USB Video", dshowModes).ToString() == "USB Video",
+    "DirectShow monikers must not be shown in the input list.");
+CaptureAudioInput[] dshowAudio = [new("No audio", true), new("Microphone (DroidCam Virtual Audio)"),
+    new("Stereo Mix (Realtek(R) Audio)"), new("Microphone (Realtek(R) Audio)"), new("Microphone (USB2.0 MIC)")];
+Check(LiveCaptureDeviceService.PreferredDirectShowAudio(dshowAudio)?.Name == "Microphone (USB2.0 MIC)" &&
+      LiveCaptureDeviceService.PreferredDirectShowAudio(dshowAudio[..4])?.Name == "Microphone (Realtek(R) Audio)" &&
+      LiveCaptureDeviceService.PreferredDirectShowAudio(dshowAudio[..3]) is null,
+    "DirectShow audio must default to a USB input and never to a virtual microphone or loopback.");
+Console.WriteLine("PASS: analog capture current-mode fallback, PAL/NTSC rates, unsupported formats, webcam and DirectShow mode and audio enumeration.");
+Check(ExportToolPaths.VendorOf(@"C:\t\.tools\qsvencc\QSVEncC64.exe") == EncoderVendor.Intel &&
+      ExportToolPaths.VendorOf("/t/.tools/nvencc/usr/bin/nvencc") == EncoderVendor.Nvidia &&
+      ExportToolPaths.VendorOf(@"C:\t\.tools\vceencc\VCEEncC64.exe") == EncoderVendor.Amd &&
+      ExportToolPaths.VendorOf("/tmp/cpu-encoder.py") == EncoderVendor.Intel,
+    "The encoder vendor must follow the installed encoder's file name.");
+Check(ExportService.EncoderPreset(EncoderVendor.Intel, "high") == "high" &&
+      ExportService.EncoderPreset(EncoderVendor.Nvidia, "high") == "P6" && ExportService.EncoderPreset(EncoderVendor.Nvidia, "best") == "P7" &&
+      ExportService.EncoderPreset(EncoderVendor.Amd, "high") == "slow" && ExportService.EncoderPreset(EncoderVendor.Amd, "fastest") == "fast",
+    "QSVEncC quality names must map to NVEncC P1-P7 and VCEEncC presets.");
+Check(LiveCaptureSession.GpuRawVideoEncoder(EncoderVendor.Intel).Contains("h264_qsv") &&
+      LiveCaptureSession.GpuRawVideoEncoder(EncoderVendor.Nvidia).Contains("h264_nvenc") &&
+      LiveCaptureSession.GpuRawVideoEncoder(EncoderVendor.Amd).Contains("h264_amf"),
+    "Raw capture must record with the installed GPU's H.264 encoder.");
+Console.WriteLine("PASS: encoder vendor detection, NVEncC/VCEEncC presets and capture H.264 encoder per GPU.");
 
 if (args.Length == 1 && args[0] == "--capture-discovery")
 {

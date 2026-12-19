@@ -93,7 +93,7 @@ if not model.exists() or not (root / 'uvr.bands.npz').exists():
     (root / 'model' / 'mel_band_roformer_patched.py').write_text(text)
     download(MODEL_URL, root / 'denoisedebleed.ckpt', MODEL_SHA256)
 
-    print('Converting the model to ONNX (temporary CPU PyTorch)…')
+    print('Converting the model to ONNX (temporary CPU PyTorch)...')
     shutil.rmtree(export_venv, ignore_errors=True)
     create(export_venv, EXPORT_PACKAGES)
     try:

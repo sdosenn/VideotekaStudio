@@ -137,7 +137,7 @@ public static class MotionDenoiseService
         var interlaced = Hqdn3dService.IsInterlaced(fieldOrder);
         var spectral = preset == Hqdn3dPreset.RfStrong ? $$"""
             if not hasattr(core, "stax_dfttest") and not hasattr(core, "dfttest"):
-                raise vs.Error("RF Strong requires DFTTest. Run tools/install-dfttest-threadsafe.sh or choose SMDegrain Strong.")
+                raise vs.Error("RF Strong requires DFTTest. Run tools/setup.py or choose SMDegrain Strong.")
             if {{(interlaced ? "True" : "False")}}:
                 clip = core.std.SeparateFields(clip, tff={{(Hqdn3dService.BottomFirst(fieldOrder) ? "False" : "True")}})
             # Spatial only: do not mix unaligned neighbouring frames or opposite field parities.

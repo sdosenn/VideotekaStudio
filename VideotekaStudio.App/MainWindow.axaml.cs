@@ -88,6 +88,7 @@ public partial class MainWindow : Window
         _frameSeeks.Failed += exception => Dispatcher.UIThread.Post(() =>
             ExportStatusText.Text = $"Preview error: {exception.Message}");
         InitializeComponent();
+        EncoderSectionText.Text = $"{ExportToolPaths.EncoderLabel(ExportToolPaths.VendorOf(_toolPaths.Encoder)).ToUpperInvariant()} · 8-BIT 4:2:0";
         Title = $"Videoteka Studio {App.VersionText}";
         Closed += (_, _) => _audioProfileCancellation?.Cancel();
         _preview.AudioPreparationProgress += value => Dispatcher.UIThread.Post(() =>
@@ -346,6 +347,7 @@ public partial class MainWindow : Window
 
     // Export tool locations, edited in Options › Preferences and saved with the export preferences.
     private ToolPaths _toolPaths = new(ExportToolPaths.Vspipe, ExportToolPaths.QsvEnc, ExportToolPaths.Plugins);
+    private string EncoderFileTag => ExportToolPaths.EncoderFileTag(ExportToolPaths.VendorOf(_toolPaths.Encoder));
 
     private async void PreferencesMenuItem_OnClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
@@ -1028,8 +1030,8 @@ public partial class MainWindow : Window
         {
             Title = test ? "Save 10-second upscale test" : "Save rendered video",
             SuggestedFileName = test ? $"{SanitizeFileName(_projectName)}-upscale-test.mkv" : _clips.Count > 1
-                ? $"Timeline_1_{(VideoCodecCombo.SelectedIndex == 1 ? "AV1" : "HEVC")}_QSV.mkv"
-                : $"{Path.GetFileNameWithoutExtension(_media.FileName)}_cut_{(VideoCodecCombo.SelectedIndex == 1 ? "av1" : "hevc")}_qsv.mkv",
+                ? $"Timeline_1_{(VideoCodecCombo.SelectedIndex == 1 ? "AV1" : "HEVC")}_{EncoderFileTag}.mkv"
+                : $"{Path.GetFileNameWithoutExtension(_media.FileName)}_cut_{(VideoCodecCombo.SelectedIndex == 1 ? "av1" : "hevc")}_{EncoderFileTag.ToLowerInvariant()}.mkv",
             DefaultExtension = "mkv",
             FileTypeChoices = [new FilePickerFileType("Matroska video") { Patterns = ["*.mkv"] }]
         });

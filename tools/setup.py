@@ -5,7 +5,7 @@
 
 Steps, all pinned by version and, for direct downloads, SHA-256:
   1. .tools/vs        Python venv with VapourSynth R82 and the plug-ins published as wheels
-  2. .tools/vapoursynth/plugins   fmtconv, RemoveGrain, EEDI3m (+ thread-safe DFTTest built on Linux)
+  2. .tools/vapoursynth/plugins   fmtconv, RemoveGrain, EEDI3m (+ thread-safe DFTTest, built locally)
   3. .tools/python    mvsfunc and FineSharp scripts
   4. .tools/qtgmc-gpu NNEDI3 Vulkan for GPU QTGMC (any Vulkan GPU)
   5. encoder for the GPU: QSVEncC (Intel), NVEncC (NVIDIA) or VCEEncC (AMD)
@@ -13,7 +13,8 @@ Steps, all pinned by version and, for direct downloads, SHA-256:
   7. UVR Denoise-Debleed (tools/install-uvr-denoise.py), engine chosen for the GPU
   8. a check that every component loads
 Re-running replaces the components; caches and UVR's converted model are kept.
-No system packages are changed. Needs Python 3.12+; Linux also needs ffmpeg and ffprobe.
+No system packages are changed. Needs Python 3.12+ and git; Linux also needs ffmpeg and ffprobe
+(and g++ with FFTW for the thread-safe DFTTest; Windows downloads llvm-mingw for it).
 """
 import argparse
 import hashlib
@@ -95,8 +96,17 @@ ENCODERS = {
             ('https://github.com/rigaya/VCEEnc/releases/download/9.25/VCEEncC_9.25_x64.7z',
              'a70054061ddf3c1e86d59851f3e965199a85adee96443f5f78fef8e3750bc1ef', 'VCEEncC64.exe')),
 }
-FFMPEG_WINDOWS = ('https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip',
-                  'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd')
+# The full build: essentials has no libsoxr, which UVR's 44.1 -> 48 kHz resampling uses.
+FFMPEG_WINDOWS = ('https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-full_build.zip',
+                  'f9a83be8f97b8989a223a15e4af234accd0842bacf7c126af5a3aae759785e48')
+# Thread-safe DFTTest on Windows: the source and patch tools/install-dfttest-threadsafe.sh uses on Linux,
+# compiled with llvm-mingw against the FFTW DLLs of the dfttest wheel.
+DFTTEST_SOURCE = ('https://github.com/RyougiKukoc/VapourSynth-DFTTest-api4.git', 'v1.1', 'e11c7ea2564843b531f0ec366a6219b293ae7948')
+LLVM_MINGW = ('https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-x86_64.zip',
+              '3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797')
+FFTW_HEADER = ('https://raw.githubusercontent.com/FFTW/fftw3/fftw-3.3.10/api/fftw3.h',
+               '0dd1b988b681d5797aaf10c2c57c107f7dca510695e4b94b3855eb52550d282c')
+FFTW_DLLS = ['libfftw3f-3.dll', 'libfftw3f_threads-3.dll']
 NAMESPACES = ['bs', 'mv', 'znedi3', 'scd', 'focus2', 'dfttest', 'fmtc', 'rgvs', 'eedi3m']
 
 
@@ -125,11 +135,22 @@ def archive_files(data, url):
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             return {safe(name): archive.read(name) for name in archive.namelist() if not name.endswith('/')}
     if url.endswith('.7z'):
-        import py7zr
-        with tempfile.TemporaryDirectory() as directory, py7zr.SevenZipFile(io.BytesIO(data)) as archive:
-            archive.extractall(directory)
-            return {safe(str(path.relative_to(directory)).replace('\\', '/')): path.read_bytes()
-                    for path in Path(directory).rglob('*') if path.is_file()}
+        with tempfile.TemporaryDirectory() as directory:
+            # py7zr cannot decode BCJ2 (removegrain-r1.7z); Windows' own tar (libarchive) can.
+            system_tar = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32' / 'tar.exe'
+            if WINDOWS and system_tar.exists():
+                packed = Path(directory) / 'archive.7z'
+                packed.write_bytes(data)
+                output = Path(directory) / 'out'
+                output.mkdir()
+                subprocess.check_call([str(system_tar), '-xf', str(packed), '-C', str(output)])
+            else:
+                import py7zr
+                output = Path(directory)
+                with py7zr.SevenZipFile(io.BytesIO(data)) as archive:
+                    archive.extractall(directory)
+            return {safe(str(path.relative_to(output)).replace('\\', '/')): path.read_bytes()
+                    for path in output.rglob('*') if path.is_file()}
     if url.endswith('.deb'):
         # ar archive: find data.tar.* and read it.
         position = 8
@@ -265,8 +286,60 @@ def install_ffmpeg():
     return str(root / 'bin' / 'ffmpeg.exe')
 
 
+def build_threadsafe_dfttest_windows():
+    if not shutil.which('git'):
+        print('  skipped: needs git. RF Strong and the noise profile then use one DFTTest worker.')
+        return
+    step('Thread-safe DFTTest (built locally with llvm-mingw, about 190 MB download)')
+    wheel = site_packages() / 'vapoursynth' / 'plugins' / 'dfttest'
+    with tempfile.TemporaryDirectory(prefix='videoteka-dfttest-') as directory:
+        build = Path(directory)
+        source = build / 'source'
+        subprocess.check_call(['git', 'clone', '--quiet', '--depth', '1', '--branch', DFTTEST_SOURCE[1],
+                               DFTTEST_SOURCE[0], str(source)])
+        commit = subprocess.check_output(['git', '-C', str(source), 'rev-parse', 'HEAD'], text=True).strip()
+        if commit != DFTTEST_SOURCE[2]:
+            raise RuntimeError(f'Unexpected DFTTest commit {commit}')
+        subprocess.check_call(['git', '-C', str(source), 'apply', str(PROJECT / 'tools' / 'patches' / 'dfttest-threadsafe.patch')])
+        write(build / 'include' / 'fftw3.h', fetch(*FFTW_HEADER))
+        compiler_root = build / 'llvm-mingw'
+        for name, data in archive_files(fetch(*LLVM_MINGW), LLVM_MINGW[0]).items():
+            parts = Path(name).parts
+            if len(parts) > 1:
+                write(compiler_root / Path(*parts[1:]), data)
+        bin_directory = compiler_root / 'bin'
+        environment = dict(os.environ, PATH=str(bin_directory) + os.pathsep + os.environ.get('PATH', ''))
+        run = lambda *command: subprocess.check_call([str(part) for part in command], cwd=build, env=environment)
+        # Import libraries for the wheel's FFTW DLLs, which the plug-in loads beside itself.
+        for dll in FFTW_DLLS:
+            definition = build / dll.replace('.dll', '.def')
+            definition.write_bytes(subprocess.check_output([bin_directory / 'gendef.exe', '-', wheel / dll], env=environment))
+            run(bin_directory / 'llvm-dlltool.exe', '-m', 'i386:x86-64', '-d', definition, '-D', dll,
+                '-l', build / dll.replace('.dll', '.a'))
+        compiler = bin_directory / 'x86_64-w64-mingw32-clang++.exe'
+        common = ['-std=c++17', '-O3', '-fvisibility=hidden', '-fno-math-errno', '-fno-trapping-math', '-DDFTTEST_X86',
+                  '-mfpmath=sse', '-msse2', f'-I{site_packages() / "vapoursynth" / "include"}', f'-I{build / "include"}']
+        units = {'DFTTest.cpp': [], 'DFTTest_SSE2.cpp': [], 'DFTTest_AVX2.cpp': ['-mavx2', '-mfma'],
+                 'DFTTest_AVX512.cpp': ['-mavx512f', '-mavx512vl', '-mavx512bw', '-mavx512dq', '-mfma'],
+                 'VCL2/instrset_detect.cpp': []}
+        objects = []
+        for unit, flags in units.items():
+            objects.append(build / (Path(unit).stem + '.o'))
+            run(compiler, *common, *flags, '-c', source / 'DFTTest' / unit, '-o', objects[-1])
+        plugin = build / 'stax-dfttest-threadsafe.dll'
+        # -static: libc++ and winpthreads inside the DLL, so it needs only FFTW and the Windows CRT.
+        run(compiler, '-shared', '-static', '-o', plugin, *objects, *(build / dll.replace('.dll', '.a') for dll in FFTW_DLLS))
+        target = PLUGINS / 'stax-dfttest'
+        for dll in FFTW_DLLS:
+            write(target / dll, (wheel / dll).read_bytes())
+        write(target / plugin.name, plugin.read_bytes())
+        write(TOOLS / 'licenses' / 'dfttest-threadsafe' / 'LICENSE', (source / 'LICENSE').read_bytes())
+    print('  installed patched DFTTest (stax_dfttest namespace, GPL-3.0). RF Strong can now use multiple workers.')
+
+
 def build_threadsafe_dfttest():
     if WINDOWS:
+        build_threadsafe_dfttest_windows()
         return
     if not shutil.which(os.environ.get('CXX', 'g++')) or subprocess.run(['pkg-config', '--exists', 'fftw3f']).returncode != 0:
         print('  skipped: needs g++ and FFTW (fftw3f). RF Strong and the noise profile then use one DFTTest worker.')
@@ -289,6 +362,7 @@ import havsfunc, mvsfunc, finesharp, numpy
 clip = core.std.BlankClip(width=64, height=48, format=vs.YUV420P8, length=8)
 clip = core.znedi3.nnedi3(clip, field=1)
 print("VapourSynth", vs.__version__.release_major, "with", len(list(core.plugins())), "plug-ins: OK")
+print("thread-safe DFTTest:", "OK" if hasattr(core, "stax_dfttest") else "not built (RF Strong uses one worker)")
 '''
     environment = dict(os.environ, VAPOURSYNTH_EXTRA_PLUGIN_PATH=str(PLUGINS))
     subprocess.check_call([str(VENV_PYTHON), '-c', script], env=environment)
@@ -301,6 +375,10 @@ print("VapourSynth", vs.__version__.release_major, "with", len(list(core.plugins
 
 
 def main():
+    # Windows consoles and redirected output default to a code page without '→'.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding='utf-8', errors='replace')
+    os.environ.setdefault('PYTHONIOENCODING', 'utf-8')
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--gpu', choices=['auto', 'intel', 'nvidia', 'amd'], default='auto')
     parser.add_argument('--skip-uvr', action='store_true', help='leave out UVR Denoise-Debleed (about 1 GB)')

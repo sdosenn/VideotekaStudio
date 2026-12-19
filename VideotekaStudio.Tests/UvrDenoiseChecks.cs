@@ -43,7 +43,7 @@ internal static class UvrDenoiseChecks
 
     private static async Task CleanAsync()
     {
-        Check(UvrDenoiseService.IsInstalled, "UVR integration needs: python3 tools/install-uvr-denoise.py");
+        Check(UvrDenoiseService.IsInstalled, "UVR integration needs: tools/setup.py");
         var directory = Path.Combine(Path.GetTempPath(), $"videoteka-uvr-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
         string? cleaned = null;

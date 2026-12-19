@@ -14,17 +14,18 @@ internal static partial class ExportDiagnostics
         return string.Join(Environment.NewLine, lines.TakeLast(24));
     }
 
-    internal static InvalidOperationException RenderFailure(string videoLog, string encoderLog, Exception? inner)
+    internal static InvalidOperationException RenderFailure(string videoLog, string encoderLog, Exception? inner,
+        string encoderName = "QSVEncC")
     {
         var video = Summarize(videoLog);
         var encoder = Summarize(encoderLog);
         var message = "Render failed.";
         if (video.Length > 0) message += $"\nVapourSynth: {video}";
-        if (encoder.Length > 0) message += $"\nQSVEncC: {encoder}";
+        if (encoder.Length > 0) message += $"\n{encoderName}: {encoder}";
         if (video.Length == 0 && encoder.Length == 0 && inner is not null) message += $"\n{inner.Message}";
         var exception = new InvalidOperationException(message, inner);
         exception.Data["VapourSynth log"] = videoLog;
-        exception.Data["QSVEncC log"] = encoderLog;
+        exception.Data[$"{encoderName} log"] = encoderLog;
         return exception;
     }
 

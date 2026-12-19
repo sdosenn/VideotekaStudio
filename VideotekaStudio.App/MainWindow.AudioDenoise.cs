@@ -45,7 +45,7 @@ public partial class MainWindow
         if (clip is not { HasAudio: true, AudioDenoise.Method: AudioDenoiseMethod.UvrDenoiseDebleed }) return;
         var path = clip.Media.Path;
         UvrDenoiseStatusText.Text =
-            !UvrDenoiseService.IsInstalled ? "Not installed. Run: python3 tools/install-uvr-denoise.py"
+            !UvrDenoiseService.IsInstalled ? "Not installed. Run: tools/setup.py"
             : UvrDenoiseService.CachedPath(path) is not null ? "Cleaned audio ready · preview plays it."
             : UvrDenoiseService.IsRunning(path) ? "Cleaning audio for export…"
             : clip.AudioDenoise.Enabled ? "Cleaned during export. Preview plays the original until then."
