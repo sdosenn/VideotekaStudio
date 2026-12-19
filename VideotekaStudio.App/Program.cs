@@ -8,7 +8,8 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        _ = Task.Run(Models.ExportToolPaths.RegisterBundledPython);
+        // Before any window: opening the last project starts vspipe straight away.
+        Models.ExportToolPaths.RegisterBundledPython();
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

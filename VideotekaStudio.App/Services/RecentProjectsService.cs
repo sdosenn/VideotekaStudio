@@ -84,5 +84,10 @@ public sealed class RecentProjectsService
         File.Move(temporaryPath, path, overwrite: true);
     }
 
-    public void ClearPreview(string projectPath) => File.Delete(PreviewPath(projectPath));
+    // File.Delete ignores a missing file but not a missing folder (no preview was ever saved).
+    public void ClearPreview(string projectPath)
+    {
+        var path = PreviewPath(projectPath);
+        if (File.Exists(path)) File.Delete(path);
+    }
 }

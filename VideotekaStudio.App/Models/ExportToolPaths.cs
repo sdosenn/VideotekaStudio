@@ -84,11 +84,15 @@ public static class ExportToolPaths
     private static string BundledTools => Path.Combine(AppContext.BaseDirectory, "tools");
     public static bool IsBundled => Directory.Exists(Path.Combine(BundledTools, "vs"));
 
-    // On Linux vspipe finds Python through the user's vapoursynth.toml, keyed by this vsscript's path:
-    // register the release's Python wherever it was unpacked (Windows finds it beside Lib by itself).
+    // vspipe finds Python through the user's vapoursynth.toml, keyed by this vsscript's path. On Linux
+    // register the release's Python wherever it was unpacked (a Windows release finds it beside Lib by
+    // itself). On Windows the development venv is registered whenever its entry is missing: tools/setup.py
+    // run from a sandboxed (MSIX) app writes the toml into that app's private AppData, which no one else sees.
     public static void RegisterBundledPython()
     {
-        if (!IsBundled || OperatingSystem.IsWindows() || !File.Exists(Python))
+        if (OperatingSystem.IsWindows() ? IsBundled || HasWindowsVsscriptEntry() : !IsBundled)
+            return;
+        if (!File.Exists(Python))
             return;
         try
         {
@@ -100,6 +104,22 @@ public static class ExportToolPaths
         }
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
+        }
+    }
+
+    private static bool HasWindowsVsscriptEntry()
+    {
+        var vsscript = Path.Combine(Path.GetDirectoryName(WindowsVspipe)!, "vsscript.dll");
+        if (!File.Exists(vsscript))
+            return true;
+        var toml = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "vapoursynth", "vapoursynth.toml");
+        try
+        {
+            return File.Exists(toml) && File.ReadAllText(toml).Contains(vsscript.ToLowerInvariant().Replace("\\", "\\\\"), StringComparison.Ordinal);
+        }
+        catch (IOException)
+        {
+            return false;
         }
     }
 
