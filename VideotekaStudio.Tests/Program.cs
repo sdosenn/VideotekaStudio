@@ -165,9 +165,9 @@ Check(LiveCaptureDeviceService.PreferredDirectShowAudio(dshowAudio)?.Name == "Mi
       LiveCaptureDeviceService.PreferredDirectShowAudio(dshowAudio[..3]) is null,
     "DirectShow audio must default to a USB input and never to a virtual microphone or loopback.");
 Console.WriteLine("PASS: analog capture current-mode fallback, PAL/NTSC rates, unsupported formats, webcam and DirectShow mode and audio enumeration.");
-Check(ExportToolPaths.VendorOf(@"C:\t\.tools\qsvencc\QSVEncC64.exe") == EncoderVendor.Intel &&
+Check(ExportToolPaths.VendorOf(Path.Combine("t", ".tools", "qsvencc", "QSVEncC64.exe")) == EncoderVendor.Intel &&
       ExportToolPaths.VendorOf("/t/.tools/nvencc/usr/bin/nvencc") == EncoderVendor.Nvidia &&
-      ExportToolPaths.VendorOf(@"C:\t\.tools\vceencc\VCEEncC64.exe") == EncoderVendor.Amd &&
+      ExportToolPaths.VendorOf(Path.Combine("t", ".tools", "vceencc", "VCEEncC64.exe")) == EncoderVendor.Amd &&
       ExportToolPaths.VendorOf("/tmp/cpu-encoder.py") == EncoderVendor.Intel,
     "The encoder vendor must follow the installed encoder's file name.");
 Check(ExportService.EncoderPreset(EncoderVendor.Intel, "high") == "high" &&
