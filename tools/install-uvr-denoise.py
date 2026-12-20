@@ -6,7 +6,8 @@
    together with the checkpoint unless --keep-checkpoint).
 3. Creates .tools/uvr-denoise/venv with NumPy and the engine for --gpu: OpenVINO for Intel (GPU) and
    AMD (CPU; DirectML is slower here), ONNX Runtime with CUDA for NVIDIA.
-No system packages are changed.
+No system packages are changed. A release runs this with its own Python and --root in the user's data
+folder, when an export first needs UVR (the model has no license, so it cannot be bundled).
 """
 import argparse
 import hashlib
@@ -16,14 +17,15 @@ import sys
 import urllib.request
 from pathlib import Path
 
-project = Path(__file__).resolve().parent.parent
-root = project / '.tools' / 'uvr-denoise'
-venv = root / 'venv'
-export_venv = root / 'export-venv'
+scripts = Path(__file__).resolve().parent / 'uvr-denoise'
 parser = argparse.ArgumentParser()
 parser.add_argument('--gpu', choices=['intel', 'nvidia', 'amd'], default='intel')
 parser.add_argument('--keep-checkpoint', action='store_true')
+parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parent.parent / '.tools' / 'uvr-denoise')
 args = parser.parse_args()
+root = args.root.resolve()
+venv = root / 'venv'
+export_venv = root / 'export-venv'
 keep_checkpoint = args.keep_checkpoint
 
 MODEL_URL = ('https://huggingface.co/GaboxR67/MelBandRoformers/resolve/7860d31d8cc1c73b46c1cbdc2b497210c97478ae/'
@@ -94,17 +96,18 @@ if not model.exists() or not (root / 'uvr.bands.npz').exists():
     (root / 'model' / 'mel_band_roformer_patched.py').write_text(text)
     download(MODEL_URL, root / 'denoisedebleed.ckpt', MODEL_SHA256)
 
-    print('Converting the model to ONNX (temporary CPU PyTorch)...')
+    print('Converting the model to ONNX (temporary CPU PyTorch)...', flush=True)
     shutil.rmtree(export_venv, ignore_errors=True)
     create(export_venv, EXPORT_PACKAGES)
     try:
-        subprocess.check_call([str(python(export_venv)), str(project / 'tools' / 'uvr-denoise' / 'export_onnx.py'), str(root)])
+        subprocess.check_call([str(python(export_venv)), str(scripts / 'export_onnx.py'), str(root)])
     finally:
         shutil.rmtree(export_venv, ignore_errors=True)
     shutil.rmtree(root / 'ov-cache', ignore_errors=True)
 
 installed = (venv / 'engine').read_text().strip() if (venv / 'engine').exists() else None
 if installed != ENGINE:
+    print('Installing the runtime...', flush=True)
     shutil.rmtree(venv, ignore_errors=True)
     create(venv, [RUNTIME_PACKAGES])
     (venv / 'engine').write_text(ENGINE + '\n')

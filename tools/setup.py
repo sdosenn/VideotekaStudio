@@ -113,9 +113,6 @@ ENCODERS = {
 # The full build: essentials has no libsoxr, which UVR's 44.1 -> 48 kHz resampling uses.
 FFMPEG_WINDOWS = ('https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-full_build.zip',
                   'f9a83be8f97b8989a223a15e4af234accd0842bacf7c126af5a3aae759785e48')
-# --portable leaves UVR out, so essentials is enough.
-FFMPEG_WINDOWS_ESSENTIALS = ('https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip',
-                             'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd')
 # --portable on Linux: BtbN's static FFmpeg 9.1 (PulseAudio, V4L2, VAAPI, soxr). The asset is rebuilt daily,
 # so it is checked against the SHA-256 GitHub publishes for it.
 FFMPEG_LINUX = ('BtbN/FFmpeg-Builds', 'latest', 'ffmpeg-n9.1-latest-linux64-gpl-9.1.tar.xz')
@@ -331,7 +328,8 @@ def install_ffmpeg(portable=False):
                 raise RuntimeError(f'{tool} not found: install FFmpeg with your package manager.')
         return 'ffmpeg'
     step('FFmpeg 9.1 → .tools/ffmpeg')
-    url, sha256 = FFMPEG_WINDOWS_ESSENTIALS if portable else FFMPEG_WINDOWS
+    # A release downloads UVR on first use, so it needs soxr too.
+    url, sha256 = FFMPEG_WINDOWS
     contents = archive_files(fetch(url, sha256), url)
     if root.exists():
         shutil.rmtree(root)

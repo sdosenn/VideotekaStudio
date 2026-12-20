@@ -54,6 +54,9 @@ def main():
             for file in files:
                 if any(fnmatch.fnmatch(file, pattern) for pattern in ENCODER_EXTRAS):
                     os.remove(os.path.join(root, file))
+    # UVR is downloaded on first use (its model has no license): the installer and runner scripts ship.
+    shutil.copy2(PROJECT / 'tools' / 'install-uvr-denoise.py', stage / 'tools' / 'install-uvr-denoise.py')
+    shutil.copytree(PROJECT / 'tools' / 'uvr-denoise', stage / 'tools' / 'uvr-denoise', ignore=ignore)
     for item in ('LICENSE', 'README.md'):
         shutil.copy2(PROJECT / item, stage / item)
     shutil.copytree(PROJECT / 'third-party', stage / 'third-party', ignore=ignore)

@@ -18,14 +18,15 @@ public partial class MainWindow
         {
             var settings = clip?.AudioDenoise ?? new();
             var uvr = settings.Method == AudioDenoiseMethod.UvrDenoiseDebleed;
-            var available = uvr ? UvrDenoiseService.IsInstalled : settings.HasProfile;
+            // UVR can be enabled before it is installed: export offers the one-time download.
+            var available = uvr || settings.HasProfile;
             AudioDenoisePanel.IsEnabled = clip is { HasAudio: true };
             AudioDenoiseMethodCombo.SelectedIndex = uvr ? 1 : 0;
             SpectralDenoiseControls.IsVisible = SpectralDenoiseSettings.IsVisible = SpectralDenoiseHint.IsVisible = !uvr;
             UvrDenoiseControls.IsVisible = uvr;
             AudioDenoiseEnabled.IsEnabled = available;
             ApplyAudioDenoiseToAllButton.IsEnabled = available;
-            AudioDenoiseEnabled.IsChecked = AudioDenoiseService.IsEnabled(settings);
+            AudioDenoiseEnabled.IsChecked = settings.Enabled && available;
             AudioNoiseReductionInput.Value = (decimal)settings.ReductionDb;
             AudioNoiseSensitivityInput.Value = (decimal)settings.Sensitivity;
             AudioNoiseSmoothingInput.Value = settings.SmoothingBins;
@@ -45,7 +46,7 @@ public partial class MainWindow
         if (clip is not { HasAudio: true, AudioDenoise.Method: AudioDenoiseMethod.UvrDenoiseDebleed }) return;
         var path = clip.Media.Path;
         UvrDenoiseStatusText.Text =
-            !UvrDenoiseService.IsInstalled ? "Not installed. Run: tools/setup.py"
+            !UvrDenoiseService.IsInstalled ? "Not installed yet: export offers a one-time download (about 1.5 GB)."
             : UvrDenoiseService.CachedPath(path) is not null ? "Cleaned audio ready · preview plays it."
             : UvrDenoiseService.IsRunning(path) ? "Cleaning audio for export…"
             : clip.AudioDenoise.Enabled ? "Cleaned during export. Preview plays the original until then."
@@ -125,7 +126,7 @@ public partial class MainWindow
         var uvr = clip.AudioDenoise.Method == AudioDenoiseMethod.UvrDenoiseDebleed;
         clip.AudioDenoise = clip.AudioDenoise with
         {
-            Enabled = AudioDenoiseEnabled.IsChecked == true && (uvr ? UvrDenoiseService.IsInstalled : clip.AudioDenoise.HasProfile),
+            Enabled = AudioDenoiseEnabled.IsChecked == true && (uvr || clip.AudioDenoise.HasProfile),
             ReductionDb = (double)(AudioNoiseReductionInput.Value ?? 12),
             Sensitivity = (double)(AudioNoiseSensitivityInput.Value ?? 6),
             SmoothingBins = (int)(AudioNoiseSmoothingInput.Value ?? 3)

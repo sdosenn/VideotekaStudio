@@ -1047,6 +1047,12 @@ public partial class MainWindow : Window
             ExportStatusText.Text = "Move the playhead inside the timeline to export a test.";
             return;
         }
+        if (_clips.Any(clip => clip.HasAudio && clip.AudioDenoise is { Enabled: true, Method: AudioDenoiseMethod.UvrDenoiseDebleed }) &&
+            !UvrDenoiseService.IsInstalled && !await new UvrDownloadWindow().ShowDialog<bool>(this))
+        {
+            ExportStatusText.Text = "Export canceled · UVR Denoise-Debleed is not installed.";
+            return;
+        }
         var destination = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = test ? "Save 10-second upscale test" : "Save rendered video",

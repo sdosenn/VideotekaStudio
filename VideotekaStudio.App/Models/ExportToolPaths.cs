@@ -76,7 +76,9 @@ public static class ExportToolPaths
     private static string CacheRoot => IsBundled ? Path.Combine(AppDataPaths.LocalData, "cache") : Path.Combine(ToolsDirectory.Value, "cache");
     public static string AudioCache => Path.Combine(CacheRoot, "audio-denoise");
     public static string FrameCache => Path.Combine(CacheRoot, "processed-stills");
-    public static string UvrDenoise => Path.Combine(ToolsDirectory.Value, "uvr-denoise");
+    // A release downloads UVR on first use (the model has no license to bundle) into the user's data folder.
+    public static string UvrDenoise => IsBundled ? Path.Combine(AppDataPaths.LocalData, "uvr-denoise") : Path.Combine(ToolsDirectory.Value, "uvr-denoise");
+    public static string UvrInstaller => Path.Combine(Path.GetDirectoryName(ToolsDirectory.Value)!, "tools", "install-uvr-denoise.py");
     public static string NoiseProfileCache => Path.Combine(CacheRoot, "noise-profile");
     public static string UvrDenoiseScript => Path.Combine(Path.GetDirectoryName(ToolsDirectory.Value)!, "tools", "uvr-denoise", "uvr_denoise.py");
 

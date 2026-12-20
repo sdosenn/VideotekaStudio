@@ -45,6 +45,43 @@ public static class UvrDenoiseService
         File.Exists(Path.Combine(ExportToolPaths.UvrDenoise, "uvr.bands.npz")) &&
         File.Exists(ExportToolPaths.UvrDenoiseScript);
 
+    // Runs tools/install-uvr-denoise.py for the export GPU; each output line (download progress included) goes to log.
+    public static async Task InstallAsync(Action<string> log, CancellationToken token)
+    {
+        var gpu = Gpu switch { EncoderVendor.Nvidia => "nvidia", EncoderVendor.Amd => "amd", _ => "intel" };
+        var start = new ProcessStartInfo(ExportToolPaths.Python) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var argument in new[] { "-u", ExportToolPaths.UvrInstaller, "--gpu", gpu, "--root", ExportToolPaths.UvrDenoise })
+            start.ArgumentList.Add(argument);
+        start.Environment["PYTHONIOENCODING"] = "utf-8";
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Python could not be started.");
+        var last = new ConcurrentQueue<string>();
+        async Task Read(StreamReader reader)
+        {
+            var line = new StringBuilder();
+            var buffer = new char[1];
+            while (await reader.ReadAsync(buffer.AsMemory(), CancellationToken.None) > 0)
+            {
+                if (buffer[0] is not ('\r' or '\n')) { line.Append(buffer[0]); continue; }
+                if (line.Length == 0) continue;
+                var text = line.ToString();
+                line.Clear();
+                last.Enqueue(text);
+                while (last.Count > 20) last.TryDequeue(out _);
+                log(text);
+            }
+        }
+        var readers = Task.WhenAll(Read(process.StandardOutput), Read(process.StandardError));
+        try { await process.WaitForExitAsync(token); }
+        catch (OperationCanceledException)
+        {
+            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            throw;
+        }
+        await readers;
+        if (process.ExitCode != 0 || !IsInstalled)
+            throw new InvalidOperationException("UVR installation failed:\n" + string.Join("\n", last));
+    }
+
     private static string UvrPython => OperatingSystem.IsWindows()
         ? Path.Combine(ExportToolPaths.UvrDenoise, "venv", "Scripts", "python.exe")
         : Path.Combine(ExportToolPaths.UvrDenoise, "venv", "bin", "python");
@@ -64,7 +101,7 @@ public static class UvrDenoiseService
     {
         var output = OutputPath(path);
         if (File.Exists(output)) return Task.FromResult(output);
-        if (!IsInstalled) throw new InvalidOperationException("UVR Denoise-Debleed is not installed. Run: tools/setup.py");
+        if (!IsInstalled) throw new InvalidOperationException("UVR Denoise-Debleed is not installed.");
         var job = Jobs.GetOrAdd(output, key => Task.Run(async () =>
         {
             try { return await RunAsync(path, duration, output); }
