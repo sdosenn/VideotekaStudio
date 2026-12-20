@@ -98,16 +98,27 @@ public static class ExportToolPaths
             return;
         try
         {
-            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Python, "-m vapoursynth config")
+            var start = new System.Diagnostics.ProcessStartInfo(Python)
             {
                 UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true
-            });
+            };
+            if (OperatingSystem.IsWindows()) { start.ArgumentList.Add("-m"); start.ArgumentList.Add("vapoursynth"); start.ArgumentList.Add("config"); }
+            else { start.ArgumentList.Add("-c"); start.ArgumentList.Add(LinuxVapourSynthConfig); }
+            using var process = System.Diagnostics.Process.Start(start);
             process?.WaitForExit(15000);
         }
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
         }
     }
+
+    // tools/setup.py's VAPOURSYNTH_CONFIG: the standalone Python of a release is linked statically, so
+    // `vapoursynth config` finds no libpython by itself; name its lib/libpython3.13.so.1.0.
+    private const string LinuxVapourSynthConfig =
+        "import pathlib, sys, sysconfig, vapoursynth._utils as u; " +
+        "lib = pathlib.Path(sys.base_prefix, 'lib', sysconfig.get_config_var('INSTSONAME') or '-'); " +
+        "u._find_python_symbol_path = (lambda: lib) if lib.is_file() else u._find_python_symbol_path; " +
+        "u.vapoursynth_config()";
 
     private static bool HasWindowsVsscriptEntry()
     {

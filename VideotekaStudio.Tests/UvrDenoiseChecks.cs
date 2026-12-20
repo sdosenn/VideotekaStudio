@@ -51,7 +51,7 @@ internal static class UvrDenoiseChecks
         {
             // A 330 Hz tone under hiss, 14 s: longer than one 11 s model chunk, so the overlap is exercised.
             var source = Path.Combine(directory, "tape.wav");
-            await RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000:duration=14",
+            await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000:duration=14",
                 "-f", "lavfi", "-i", "anoisesrc=color=white:amplitude=0.05:sample_rate=48000:duration=14:seed=7",
                 "-filter_complex", "[0:a]volume=0.4[t];[t][1:a]amix=inputs=2:normalize=0,aformat=channel_layouts=stereo",
                 "-c:a", "pcm_s16le", source);
@@ -74,13 +74,13 @@ internal static class UvrDenoiseChecks
         }
     }
 
-    private static async Task<double> DurationAsync(string path) => double.Parse((await RunAsync("ffprobe", "-v", "error",
+    private static async Task<double> DurationAsync(string path) => double.Parse((await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffprobe, "-v", "error",
         "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", path)).Trim(), CultureInfo.InvariantCulture);
 
     private static async Task<double> BandAsync(string path, int frequency)
     {
         // Skip the edges; measure the middle including the chunk overlap around 5.5 s.
-        var text = await RunAsync("ffmpeg", "-v", "info", "-hide_banner", "-ss", "1", "-t", "12", "-i", path,
+        var text = await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "info", "-hide_banner", "-ss", "1", "-t", "12", "-i", path,
             "-af", $"bandpass=f={frequency}:width_type=q:w=4,bandpass=f={frequency}:width_type=q:w=4,astats=metadata=0:measure_overall=RMS_level",
             "-f", "null", "-");
         var line = text.Split('\n').Last(row => row.Contains("RMS level dB:"));

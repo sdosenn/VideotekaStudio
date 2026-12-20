@@ -61,9 +61,9 @@ internal static class NoiseProfileChecks
         {
             var clean = Path.Combine(directory, "clean.mkv");
             var source = Path.Combine(directory, "tape.mkv");
-            await RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=720x576:rate=25:duration=2",
+            await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=720x576:rate=25:duration=2",
                 "-vf", "format=yuv422p10le,setfield=tff", "-c:v", "ffv1", "-level", "3", clean);
-            await RunAsync("ffmpeg", "-v", "error", "-i", clean, "-vf", "noise=alls=14:allf=t,format=yuv422p10le,setfield=tff",
+            await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-i", clean, "-vf", "noise=alls=14:allf=t,format=yuv422p10le,setfield=tff",
                 "-c:v", "ffv1", "-level", "3", source);
             var media = await new FfprobeService().ProbeAsync(source, CancellationToken.None);
             var id = await NoiseProfileService.MeasureAsync(media, 1, CancellationToken.None);
@@ -74,7 +74,7 @@ internal static class NoiseProfileChecks
             var output = await Hqdn3dService.PrepareAsync(media, .4, .8, Hqdn3dPreset.NoiseProfile, Path.Combine(directory, "out.mkv"),
                 CancellationToken.None, new ExportSettings { NoiseProfile = id });
             var seconds = started.Elapsed.TotalSeconds;
-            var stream = await RunAsync("ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
+            var stream = await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffprobe, "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
                 "stream=nb_read_frames,pix_fmt,field_order", "-of", "default=nw=1", output.Path);
             Check(stream.Contains("nb_read_frames=20") && stream.Contains("pix_fmt=yuv422p10le") &&
                   (stream.Contains("field_order=tt") || stream.Contains("field_order=tb")),
@@ -89,7 +89,7 @@ internal static class NoiseProfileChecks
 
     private static async Task<double> PsnrAsync(string path, string reference, int referenceFirst, bool fromStart = false)
     {
-        var text = await RunAsync("ffmpeg", "-hide_banner", "-i", path, "-i", reference, "-lavfi",
+        var text = await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-hide_banner", "-i", path, "-i", reference, "-lavfi",
             $"[0:v]{(fromStart ? $"trim=start_frame={referenceFirst}:end_frame={referenceFirst + 20}," : "")}setpts=PTS-STARTPTS[a];" +
             $"[1:v]trim=start_frame={referenceFirst}:end_frame={referenceFirst + 20},setpts=PTS-STARTPTS[b];[a][b]psnr",
             "-f", "null", "-");

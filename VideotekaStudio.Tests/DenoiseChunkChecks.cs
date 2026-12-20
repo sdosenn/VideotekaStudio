@@ -30,7 +30,7 @@ internal static class DenoiseChunkChecks
         try
         {
             var source = Path.Combine(directory, "source.mkv");
-            await RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x128:rate=25:duration=3.2",
+            await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x128:rate=25:duration=3.2",
                 "-vf", "format=yuv422p10le", "-c:v", "ffv1", source);
             var encoder = await CpuEncoder.WriteAsync(directory, """
                 import os, subprocess, sys
@@ -71,11 +71,11 @@ internal static class DenoiseChunkChecks
             var chunked = await Export(1, "chunked.mkv");
             Check(new FileInfo(calls).Length == 2 && !Directory.Exists(ExportService.ResumeDirectory(chunked)),
                 $"Exporting again must render only the unfinished parts ({new FileInfo(calls).Length} rendered) and clean up after.");
-            int Frames(string path) => int.Parse(RunAsync("ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0",
+            int Frames(string path) => int.Parse(RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffprobe, "-v", "error", "-count_frames", "-select_streams", "v:0",
                 "-show_entries", "stream=nb_read_frames", "-of", "default=nw=1:nk=1", path).Result.Trim());
             Check(Frames(whole) == 75 && Frames(chunked) == 75, $"Chunked export must keep every frame: {Frames(whole)} vs {Frames(chunked)}.");
             // Frame by frame against the one-piece export: a dropped, repeated or shifted frame would fall far below 30 dB.
-            var psnr = await RunAsync("ffmpeg", "-v", "error", "-i", whole, "-i", chunked, "-lavfi",
+            var psnr = await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-i", whole, "-i", chunked, "-lavfi",
                 "[0:v][1:v]psnr=stats_file=-", "-f", "null", "-");
             var values = psnr.Split('\n', StringSplitOptions.RemoveEmptyEntries)
                 .Select(line => line.Split(' ').First(part => part.StartsWith("psnr_avg:"))[9..])

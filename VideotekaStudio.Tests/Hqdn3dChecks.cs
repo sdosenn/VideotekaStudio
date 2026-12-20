@@ -12,7 +12,7 @@ internal static class Hqdn3dChecks
 
     private static async Task<byte[]> RunAsync(params string[] args)
     {
-        var info = new ProcessStartInfo("ffmpeg") { RedirectStandardOutput = true, RedirectStandardError = true };
+        var info = new ProcessStartInfo(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg) { RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var arg in args) info.ArgumentList.Add(arg);
         using var process = Process.Start(info)!;
         var errors = process.StandardError.ReadToEndAsync();

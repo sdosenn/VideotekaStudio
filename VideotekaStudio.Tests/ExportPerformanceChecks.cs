@@ -25,7 +25,7 @@ internal static class ExportPerformanceChecks
         var directory = Path.GetFullPath("test-results/export-performance");
         Directory.CreateDirectory(directory);
         var source = Path.Combine(directory, "source.mkv");
-        await Run("ffmpeg", "-v", "error", "-y", "-ss", original.SourceIn.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+        await Run(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-y", "-ss", original.SourceIn.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
             "-i", original.SourcePath, "-t", "6", "-an", "-c:v", "copy", source);
         var media = await new FfprobeService().ProbeAsync(source);
         var results = new List<object>();
@@ -69,13 +69,13 @@ internal static class ExportPerformanceChecks
         }
         foreach (var name in new[] { "gpu-output-sharp", "gpu-source-sharp", "cpu-source-sharp" })
         {
-            var difference = await Run("ffmpeg", "-hide_banner", "-i", Path.Combine(directory, "cpu-output-sharp.mkv"),
+            var difference = await Run(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-hide_banner", "-i", Path.Combine(directory, "cpu-output-sharp.mkv"),
                 "-i", Path.Combine(directory, name + ".mkv"), "-filter_complex", "[0:v][1:v]ssim", "-f", "null", "-");
             var summary = string.Join('\n', difference.Split('\n').Where(line => line.Contains("SSIM")));
             Console.WriteLine(name + " " + summary);
             await File.WriteAllTextAsync(Path.Combine(directory, name + "-ssim.txt"), summary);
-            await Run("ffmpeg", "-v", "error", "-y", "-ss", "0.4", "-i", Path.Combine(directory, name + ".mkv"), "-frames:v", "1", Path.Combine(directory, name + ".png"));
+            await Run(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-y", "-ss", "0.4", "-i", Path.Combine(directory, name + ".mkv"), "-frames:v", "1", Path.Combine(directory, name + ".png"));
         }
-        await Run("ffmpeg", "-v", "error", "-y", "-ss", "0.4", "-i", Path.Combine(directory, "cpu-output-sharp.mkv"), "-frames:v", "1", Path.Combine(directory, "cpu-output-sharp.png"));
+        await Run(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-y", "-ss", "0.4", "-i", Path.Combine(directory, "cpu-output-sharp.mkv"), "-frames:v", "1", Path.Combine(directory, "cpu-output-sharp.png"));
     }
 }

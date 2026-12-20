@@ -109,7 +109,7 @@ internal static class AudioDenoiseChecks
         {
             var raw = Path.Combine(directory, "source.raw"); await File.WriteAllBytesAsync(raw, Bytes(source));
             var path = Path.Combine(directory, "source.wav");
-            var info = new ProcessStartInfo("ffmpeg") { RedirectStandardError = true };
+            var info = new ProcessStartInfo(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg) { RedirectStandardError = true };
             foreach (var arg in new[] { "-v", "error", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", raw, "-c:a", "pcm_f32le", path }) info.ArgumentList.Add(arg);
             using (var process = Process.Start(info)!)
             {
@@ -137,7 +137,7 @@ internal static class AudioDenoiseChecks
             }
             var range = await AudioDenoiseService.GetProcessedRangeAsync(path, 3, 1.5, .25, learned with { Enabled = true }, CancellationToken.None);
             rangeCaches.Add(range.Path);
-            var probeInfo = new ProcessStartInfo("ffprobe") { RedirectStandardOutput = true, RedirectStandardError = true };
+            var probeInfo = new ProcessStartInfo(VideotekaStudio.App.Models.ExportToolPaths.Ffprobe) { RedirectStandardOutput = true, RedirectStandardError = true };
             foreach (var argument in new[] { "-v", "error", "-show_entries", "format=duration", "-of", "json", range.Path }) probeInfo.ArgumentList.Add(argument);
             using var probe = Process.Start(probeInfo)!;
             var probeErrors = probe.StandardError.ReadToEndAsync();

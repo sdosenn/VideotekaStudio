@@ -89,8 +89,8 @@ internal static class AudioTrackChecks
             // MP3 with cover art: the picture stream must not turn music into a video clip.
             var cover = Path.Combine(directory, "cover.png");
             var mp3 = Path.Combine(directory, "music.mp3");
-            await RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=green:s=64x64:d=1", "-frames:v", "1", cover);
-            await RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=300:sample_rate=44100:duration=3",
+            await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=green:s=64x64:d=1", "-frames:v", "1", cover);
+            await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-f", "lavfi", "-i", "sine=frequency=300:sample_rate=44100:duration=3",
                 "-i", cover, "-map", "0:a", "-map", "1:v", "-c:a", "libmp3lame", "-b:a", "128k", "-c:v", "png",
                 "-disposition:v", "attached_pic", mp3);
             var probed = await new FfprobeService().ProbeAsync(mp3);
@@ -98,7 +98,7 @@ internal static class AudioTrackChecks
                   Math.Abs(probed.DurationSeconds - 3) < .1, $"MP3 must import as audio-only media: {probed}.");
             // FLAC written through a pipe has no total sample count; its length must still be found.
             var piped = Path.Combine(directory, "piped.flac");
-            var flacBytes = await RunBytesAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=300:sample_rate=44100:duration=7.5",
+            var flacBytes = await RunBytesAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-f", "lavfi", "-i", "sine=frequency=300:sample_rate=44100:duration=7.5",
                 "-ac", "2", "-f", "flac", "pipe:1");
             await File.WriteAllBytesAsync(piped, flacBytes);
             var flac = await new FfprobeService().ProbeAsync(piped);
@@ -114,7 +114,7 @@ internal static class AudioTrackChecks
     private static async Task ExportMixAsync(string directory, string mp3, MediaInfo music)
     {
         var videoPath = Path.Combine(directory, "tape.mkv");
-        await RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=blue:s=160x128:r=25:d=2",
+        await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=blue:s=160x128:r=25:d=2",
             "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=2",
             "-c:v", "ffv1", "-c:a", "pcm_s16le", videoPath);
         var encoderPath = await CpuEncoder.WriteAsync(directory, """
@@ -140,7 +140,7 @@ internal static class AudioTrackChecks
         {
             async Task<double> Band(int frequency)
             {
-                var text = await RunAsync("ffmpeg", "-v", "info", "-hide_banner", "-ss", at, "-t", "0.3", "-i", path, "-vn",
+                var text = await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "info", "-hide_banner", "-ss", at, "-t", "0.3", "-i", path, "-vn",
                     "-af", $"bandpass=f={frequency}:width_type=q:w=8,bandpass=f={frequency}:width_type=q:w=8,astats=metadata=0:measure_overall=RMS_level",
                     "-f", "null", "-");
                 var line = text.Split('\n').Last(row => row.Contains("RMS level dB:"));

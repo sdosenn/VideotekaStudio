@@ -44,7 +44,7 @@ internal static class ScreenshotProcessingChecks
         try
         {
             var source = Path.Combine(directory, "noisy.mkv");
-            await Run("ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+            await Run(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-f", "lavfi", "-i",
                 "color=red:s=128x96:r=25:d=1.2,drawbox=x=64:y=0:w=64:h=96:color=blue:t=fill,noise=alls=20:allf=t+u,format=yuv422p10le,setfield=tff",
                 "-c:v", "ffv1", source);
             var settings = new ExportSettings { EnableDeinterlace = true, OutputWidth = 160, OutputHeight = 128, CropLeft = .5, CropWidth = .5,
@@ -59,7 +59,7 @@ internal static class ScreenshotProcessingChecks
             baselineSettings.Denoise = Hqdn3dPreset.Off;
             var baseline = await service.GetProcessedFramePathAsync(new ProjectScreenshot
                 { SourcePath = source, PositionSeconds = .4, Processing = baselineSettings }, CancellationToken.None); cached.Add(baseline);
-            async Task<byte[]> Rgb(string path) => await Run("ffmpeg", "-v", "error", "-i", path, "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1");
+            async Task<byte[]> Rgb(string path) => await Run(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-i", path, "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1");
             var pixels = await Rgb(processed);
             Check(pixels.Length == 160 * 128 * 3, "Processed screenshot must use the export canvas size.");
             var pixel = (64 * 160 + 80) * 3;
@@ -80,7 +80,7 @@ internal static class ScreenshotProcessingChecks
                 Math.Abs(thumbnail[middle + 2] - pixels[pixel + 2]) < 8,
                 "Final YouTube PNG must composite the processed still rather than re-read the untreated source.");
             var watermarkPath = Path.Combine(directory, "watermark.png");
-            await Run("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=160x20", "-frames:v", "1", watermarkPath);
+            await Run(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=red:s=160x20", "-frames:v", "1", watermarkPath);
             var withWatermark = Path.Combine(directory, "watermarked-thumbnail.png");
             await service.ExportYouTubeAsync([shot], withWatermark, null, 1, watermarkPath, new(), CancellationToken.None);
             var marked = await Rgb(withWatermark);

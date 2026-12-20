@@ -66,7 +66,7 @@ internal static class CensorChecks
         try
         {
             var source = Path.Combine(directory, "source.mkv");
-            await RunAsync("ffmpeg", null, "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=720x576:rate=25:duration=0.4",
+            await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, null, "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=720x576:rate=25:duration=0.4",
                 "-vf", "format=yuv422p10le", "-c:v", "ffv1", "-level", "3", source);
             var script = new System.Text.StringBuilder($$"""
                 import vapoursynth as vs
@@ -106,7 +106,7 @@ internal static class CensorChecks
 
             // The whole still/export script, deinterlaced to double rate: the box lands on the right source seconds.
             var interlaced = Path.Combine(directory, "interlaced.mkv");
-            await RunAsync("ffmpeg", null, "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=720x576:rate=25:duration=1",
+            await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, null, "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=720x576:rate=25:duration=1",
                 "-vf", "format=yuv422p10le,setfield=tff", "-c:v", "ffv1", "-level", "3", interlaced);
             var media = await new FfprobeService().ProbeAsync(interlaced);
             var settings = new ExportSettings { OutputWidth = 720, OutputHeight = 576, EnableFineSharp = false,
@@ -116,7 +116,7 @@ internal static class CensorChecks
                 settings.Censors = censored ? [new CensorBox { Left = .25, Top = .25, Width = .5, Height = .5, Start = .2, End = .6 }] : null;
                 var png = Path.Combine(directory, $"still-{position}-{censored}.png");
                 await new ExportService().RenderStillAsync(media, position, settings, png, CancellationToken.None);
-                await RunAsync("ffmpeg", null, "-v", "error", "-y", "-i", png, "-pix_fmt", "gray", "-frames:v", "1", "-f", "rawvideo", png + ".gray");
+                await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, null, "-v", "error", "-y", "-i", png, "-pix_fmt", "gray", "-frames:v", "1", "-f", "rawvideo", png + ".gray");
                 return await File.ReadAllBytesAsync(png + ".gray");
             }
             int Changed(byte[] a, byte[] b, int x0, int y0, int x1, int y1) =>

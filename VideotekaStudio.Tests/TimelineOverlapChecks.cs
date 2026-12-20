@@ -29,9 +29,9 @@ internal static class TimelineOverlapChecks
         {
             var videoPath = Path.Combine(directory, "blue.mkv");
             var audioPath = Path.Combine(directory, "red-with-tone.mkv");
-            await RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=blue:s=160x128:r=25:d=2",
+            await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=blue:s=160x128:r=25:d=2",
                 "-vf", "format=yuv422p10le", "-c:v", "ffv1", videoPath);
-            await RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=160x128:r=25:d=3",
+            await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=red:s=160x128:r=25:d=3",
                 "-f", "lavfi", "-i", audioDenoise
                     ? "aevalsrc=exprs='0.008*(random(1)*2-1)+if(gte(t,0.5),0.125*sin(2*PI*1000*t),0)':s=48000:d=3"
                     : "sine=frequency=1000:sample_rate=48000:duration=3",
@@ -96,13 +96,13 @@ internal static class TimelineOverlapChecks
                     throw new Exception("Export lost the A1 clip's audio denoise profile or did not report preparation progress.");
                 audioCache = await AudioDenoiseService.GetProcessedPathAsync(audioPath, 3, audio.AudioDenoise, CancellationToken.None);
             }
-            var durationText = System.Text.Encoding.UTF8.GetString(await RunAsync("ffprobe", "-v", "error",
+            var durationText = System.Text.Encoding.UTF8.GetString(await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffprobe, "-v", "error",
                 "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", outputPath));
             var duration = double.Parse(durationText.Trim(), System.Globalization.CultureInfo.InvariantCulture);
             var expectedDuration = testRange ? 1.25 : 2;
             if (duration < expectedDuration - .05 || duration > expectedDuration + .15)
                 throw new Exception($"Overlapping export duration was {duration}, expected {expectedDuration} seconds.");
-            var streamJson = System.Text.Json.JsonDocument.Parse(await RunAsync("ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames",
+            var streamJson = System.Text.Json.JsonDocument.Parse(await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffprobe, "-v", "error", "-select_streams", "v:0", "-count_frames",
                 "-show_entries", "stream=r_frame_rate,nb_read_frames", "-of", "json", outputPath));
             var stream = streamJson.RootElement.GetProperty("streams")[0];
             var outputRate = deinterlace ? 50 : 25;
@@ -115,13 +115,13 @@ internal static class TimelineOverlapChecks
             if (updates.Any(value => value.Status.Contains("Preparing watermark"))) throw new Exception("Disabled watermark was still processed.");
             if (intro)
             {
-                var first = await RunAsync("ffmpeg", "-v", "error", "-i", outputPath,
+                var first = await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-i", outputPath,
                     "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1");
                 var center = (settings.OutputHeight / 2 * settings.OutputWidth + settings.OutputWidth / 2) * 3;
                 if (first[center] > 8 || first[center + 1] > 8 || first[center + 2] > 8)
                     throw new Exception("A CRT intro must start the exported clip on a dark tube.");
             }
-            var rgb = await RunAsync("ffmpeg", "-v", "error", "-ss", "0.8", "-i", outputPath,
+            var rgb = await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-ss", "0.8", "-i", outputPath,
                 "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1");
             var pixel = (settings.OutputHeight / 2 * settings.OutputWidth + settings.OutputWidth / 2) * 3;
             var expectedRgb = desaturate ? new byte[] { 98, 98, 98 } : new byte[] { 89, 89, 217 };
@@ -129,7 +129,7 @@ internal static class TimelineOverlapChecks
                 throw new Exception($"Export must keep the V1 image and match its preview brightness/contrast (expected RGB 89,89,217; actual {rgb[pixel]},{rgb[pixel + 1]},{rgb[pixel + 2]}).");
             async Task<double> AudioLevel(string start)
             {
-                var pcm = await RunAsync("ffmpeg", "-v", "error", "-ss", start, "-i", outputPath,
+                var pcm = await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-ss", start, "-i", outputPath,
                     "-t", "0.15", "-vn", "-ac", "1", "-ar", "48000", "-f", "s16le", "pipe:1");
                 var sum = 0d;
                 for (var i = 0; i + 1 < pcm.Length; i += 2)
@@ -147,7 +147,7 @@ internal static class TimelineOverlapChecks
             var trailing = testRange ? 0 : await AudioLevel("1.8");
             if (leading > 0.001 || active < 0.02 || trailing > 0.001)
                 throw new Exception($"Export must contain silence, the overlapping source audio, then silence. RMS: leading={leading:0.000000}, active={active:0.000000}, trailing={trailing:0.000000}.");
-            var allAudio = await RunAsync("ffmpeg", "-v", "error", "-i", outputPath, "-vn", "-ac", "1", "-ar", "48000", "-f", "s16le", "pipe:1");
+            var allAudio = await RunAsync(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-i", outputPath, "-vn", "-ac", "1", "-ar", "48000", "-f", "s16le", "pipe:1");
             var onsetSample = Enumerable.Range(0, allAudio.Length / 2)
                 .FirstOrDefault(sample => Math.Abs(BitConverter.ToInt16(allAudio, sample * 2) / 32768d) > .03, -1);
             var onset = onsetSample / 48000d;

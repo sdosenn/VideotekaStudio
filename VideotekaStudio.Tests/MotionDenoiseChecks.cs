@@ -61,7 +61,7 @@ internal static class MotionDenoiseChecks
             var raw = Path.Combine(directory, "noisy.raw");
             await File.WriteAllBytesAsync(raw, bytes);
             var path = Path.Combine(directory, "noisy.mkv");
-            await Run("ffmpeg", "-v", "error", "-f", "rawvideo", "-pixel_format", "yuv422p10le", "-video_size", "128x96",
+            await Run(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-f", "rawvideo", "-pixel_format", "yuv422p10le", "-video_size", "128x96",
                 "-framerate", "25", "-i", raw, "-vf", "setfield=tff", "-c:v", "ffv1", path);
             var media = await new FfprobeService().ProbeAsync(path);
             foreach (var preset in new[] { Hqdn3dPreset.MotionStrong, Hqdn3dPreset.RfStrong })
@@ -76,11 +76,11 @@ internal static class MotionDenoiseChecks
                 Check(Math.Abs(result.DurationSeconds - .52) < .025 && Math.Abs(result.FramesPerSecond - 25) < .01,
                     "Motion denoise must preserve clip duration and frame rate.");
                 if (order != "progressive") Check(Hqdn3dService.BottomFirst(result.FieldOrder) == (order == "bt"), "Field dominance changed.");
-                var probe = System.Text.Encoding.UTF8.GetString(await Run("ffprobe", "-v", "error", "-select_streams", "v:0",
+                var probe = System.Text.Encoding.UTF8.GetString(await Run(VideotekaStudio.App.Models.ExportToolPaths.Ffprobe, "-v", "error", "-select_streams", "v:0",
                     "-show_entries", "stream=pix_fmt", "-of", "csv=p=0", output));
                 Check(probe.Trim() == "yuv422p10le", "Denoise must retain 10-bit 4:2:2 precision.");
                 if (order == "progressive") continue; // Alternating-field fixture is intentionally not progressive content.
-                var pixels = await Run("ffmpeg", "-v", "error", "-i", output, "-pix_fmt", "yuv422p10le", "-f", "rawvideo", "pipe:1");
+                var pixels = await Run(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-v", "error", "-i", output, "-pix_fmt", "yuv422p10le", "-f", "rawvideo", "pipe:1");
                 var actual = new ushort[pixels.Length / 2];
                 Buffer.BlockCopy(pixels, 0, actual, 0, pixels.Length);
                 Check(actual.Length == width * height * 2 * 13, "Motion denoise must output exactly the requested frames.");

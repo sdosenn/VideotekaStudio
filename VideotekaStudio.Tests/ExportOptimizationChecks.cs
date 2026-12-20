@@ -48,7 +48,7 @@ internal static class ExportOptimizationChecks
                 "Video runs must preserve real clip changes and black gaps.");
 
             var source = Path.Combine(directory, "source.mkv");
-            var info = new ProcessStartInfo("ffmpeg") { RedirectStandardError = true };
+            var info = new ProcessStartInfo(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg) { RedirectStandardError = true };
             foreach (var arg in new[] { "-v", "error", "-f", "lavfi", "-i", "color=blue:s=64x48:r=25:d=0.4", "-c:v", "ffv1", source }) info.ArgumentList.Add(arg);
             using (var process = Process.Start(info)!)
             {

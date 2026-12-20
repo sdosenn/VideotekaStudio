@@ -130,7 +130,7 @@ internal static class LineTbcChecks
                 throw new Exception("Line TBC recording did not produce preview frames: " + errors);
             }
             await capture.StopAsync();
-            using var probe = Start("ffprobe", "-v", "error", "-show_streams", "-show_frames", "-show_format", "-of", "json", outputPath);
+            using var probe = Start(VideotekaStudio.App.Models.ExportToolPaths.Ffprobe, "-v", "error", "-show_streams", "-show_frames", "-show_format", "-of", "json", outputPath);
             var probeJson = await probe.StandardOutput.ReadToEndAsync();
             var probeErrors = await probe.StandardError.ReadToEndAsync();
             await probe.WaitForExitAsync();
@@ -149,7 +149,7 @@ internal static class LineTbcChecks
             var videoStart = double.Parse(video.GetProperty("start_time").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
             var audioStart = double.Parse(audio.GetProperty("start_time").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
             Check(Math.Abs(videoStart - audioStart) <= 0.04, "Audio and corrected video must start within one frame of each other.");
-            using var decode = Start("ffmpeg", "-hide_banner", "-loglevel", "error", "-i", outputPath,
+            using var decode = Start(VideotekaStudio.App.Models.ExportToolPaths.Ffmpeg, "-hide_banner", "-loglevel", "error", "-i", outputPath,
                 "-map", "0:v:0", "-frames:v", "1", "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1");
             var decodeErrors = decode.StandardError.ReadToEndAsync();
             using var pixels = new MemoryStream();

@@ -225,6 +225,15 @@ def github_asset(repo, tag, name):
     return asset['browser_download_url'], asset['digest'].removeprefix('sha256:')
 
 
+# `vapoursynth config` on Linux: python-build-standalone's interpreter is linked statically, so VapourSynth
+# finds no shared libpython beside it and writes nothing; its lib/libpython3.13.so.1.0 is named here instead.
+# The app runs the same code when a release starts (ExportToolPaths.RegisterBundledPython).
+VAPOURSYNTH_CONFIG = ("import pathlib, sys, sysconfig, vapoursynth._utils as u; "
+                      "lib = pathlib.Path(sys.base_prefix, 'lib', sysconfig.get_config_var('INSTSONAME') or '-'); "
+                      "u._find_python_symbol_path = (lambda: lib) if lib.is_file() else u._find_python_symbol_path; "
+                      "u.vapoursynth_config()")
+
+
 def install_portable_python():
     global VENV_PYTHON
     url, sha256 = PORTABLE_PYTHON[TARGET]
@@ -254,7 +263,8 @@ def install_venv(portable=False):
     # Registers this Python for vspipe (an entry in the user's vapoursynth.toml). Windows finds the portable
     # Python by itself (python.exe beside Lib); on Linux the app registers it again where it is unpacked.
     if not (portable and WINDOWS):
-        subprocess.check_call([str(VENV_PYTHON), '-m', 'vapoursynth', 'config'])
+        subprocess.check_call([str(VENV_PYTHON), '-c', VAPOURSYNTH_CONFIG] if not WINDOWS
+                              else [str(VENV_PYTHON), '-m', 'vapoursynth', 'config'])
     site.addsitedir(str(site_packages()))   # py7zr for the Windows archives below
 
 
