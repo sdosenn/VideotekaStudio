@@ -1,11 +1,20 @@
-# A tag like v1.0.0-beta builds Windows and Linux archives and publishes them as a GitHub release;
-# a tag with a suffix (-beta, -rc1) is marked as a pre-release.
+# Builds Windows and Linux archives and attaches them to a GitHub release:
+# - pushing a tag like v1.0.0-beta creates the release,
+# - publishing a release on GitHub (any tag, e.g. 1.0.0-beta) builds and uploads to it,
+# - "Run workflow" with a tag rebuilds that release's archives.
+# A tag with a suffix (-beta, -rc1) is marked as a pre-release when the workflow creates the release.
 name: Release
 
 on:
   push:
     tags: ['v*']
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and upload to (empty = test build only)
+        required: false
 
 permissions:
   contents: write
@@ -21,9 +30,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0-test' }}
+      VERSION: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '0.0.0-test' }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
@@ -50,7 +61,7 @@ jobs:
 
   release:
     needs: build
-    if: github.ref_type == 'tag'
+    if: inputs.tag || github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
@@ -61,6 +72,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          prerelease=$([[ "${{ github.ref_name }}" == *-* ]] && echo --prerelease || true)
-          gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" \
-            --title "${{ github.ref_name }}" --generate-notes $prerelease
+          tag="${{ inputs.tag || github.ref_name }}"
+          # A release made on GitHub already exists: replace its archives. Otherwise create it.
+          if gh release view "$tag" --repo "${{ github.repository }}" > /dev/null 2>&1; then
+            gh release upload "$tag" dist/* --repo "${{ github.repository }}" --clobber
+          else
+            prerelease=$([[ "$tag" == *-* ]] && echo --prerelease || true)
+            gh release create "$tag" dist/* --repo "${{ github.repository }}" \
+              --title "$tag" --generate-notes $prerelease
+          fi
